@@ -49,10 +49,11 @@ import {
   sanitizeProposalText,
   type SimulationContext,
 } from "@/lib/ai-content";
-import { fetchPublicProfile } from "@/lib/profiles";
+import { consumeAIQuota } from "@/lib/ai-quota";
+import { fetchAIProfile } from "@/lib/profiles";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
 import { calculateSimulation, paramsFromProfile } from "@/lib/solar";
-import { isProfileActive } from "@/lib/subscription";
+import { withCitySun } from "@/lib/sun";
 import { cleanText, parseSimulationPayload } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -68,26 +69,33 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
   }
 
-  const profile = await fetchPublicProfile(slug);
+  const profile = await fetchAIProfile(slug);
   if (!profile) {
     return NextResponse.json({ error: "Empresa não encontrada." }, { status: 404 });
   }
 
   // Conta com teste/assinatura vencida: não gera proposta
-  if (!isProfileActive(profile)) {
+  if (!profile.is_active) {
     return NextResponse.json({ error: "Simulador indisponível." }, { status: 403 });
   }
 
   const context: SimulationContext = {
     ...simulation,
     clientName,
-    result: calculateSimulation(simulation, paramsFromProfile(profile)),
+    result: calculateSimulation(
+      simulation,
+      paramsFromProfile(
+        simulation.shownGeneration
+          ? { ...profile, generation_kwh_per_kwp: simulation.shownGeneration }
+          : await withCitySun(profile, simulation.state, simulation.city),
+      ),
+    ),
   };
 
   const ip = getClientIp(request);
   const allowedAI = rateLimit(`proposal:${ip}`, 8, 10 * 60_000);
 
-  if (allowedAI) {
+  if (allowedAI && (await consumeAIQuota(profile.id, "proposal"))) {
     const { system, user } = buildProposalPrompt(profile, context);
     const aiText = await askClaude({
       system,

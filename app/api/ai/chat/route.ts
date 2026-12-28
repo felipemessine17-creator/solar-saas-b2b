@@ -43,16 +43,12 @@
 
 import { NextResponse } from "next/server";
 import { askClaude, type ChatMessage } from "@/lib/ai";
-import {
-  buildChatSystemPrompt,
-  fallbackChatAnswer,
-  sanitizeChatReply,
-  type SimulationContext,
-} from "@/lib/ai-content";
-import { fetchPublicProfile } from "@/lib/profiles";
+import { buildChatSystemPrompt, fallbackChatAnswer, sanitizeChatReply, type SimulationContext } from "@/lib/ai-content";
+import { consumeAIQuota } from "@/lib/ai-quota";
+import { fetchAIProfile } from "@/lib/profiles";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
 import { calculateSimulation, paramsFromProfile } from "@/lib/solar";
-import { isProfileActive } from "@/lib/subscription";
+import { withCitySun } from "@/lib/sun";
 import { cleanText, parseSimulationPayload } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -84,8 +80,11 @@ export async function POST(request: Request) {
   const ip = getClientIp(request);
   if (!rateLimit(`chat:${ip}`, 30, 10 * 60_000)) {
     return NextResponse.json(
-      { reply: "Você enviou muitas perguntas em sequência. Aguarde alguns minutos ou fale com a gente pelo WhatsApp.", source: "limit" },
-      { status: 429 }
+      {
+        reply: "Você enviou muitas perguntas em sequência. Aguarde alguns minutos ou fale com a gente pelo WhatsApp.",
+        source: "limit",
+      },
+      { status: 429 },
     );
   }
 
@@ -98,16 +97,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ reply: "Não entendi a pergunta, pode repetir?", source: "error" }, { status: 400 });
   }
 
-  const profile = await fetchPublicProfile(slug);
+  const profile = await fetchAIProfile(slug);
   if (!profile) {
     return NextResponse.json({ reply: "Empresa não encontrada.", source: "error" }, { status: 404 });
   }
 
   // Conta com teste/assinatura vencida: não gasta IA
-  if (!isProfileActive(profile)) {
+  if (!profile.is_active) {
     return NextResponse.json(
-      { reply: "Este atendimento está temporariamente indisponível. Entre em contato diretamente com a empresa.", source: "inactive" },
-      { status: 403 }
+      {
+        reply: "Este atendimento está temporariamente indisponível. Entre em contato diretamente com a empresa.",
+        source: "inactive",
+      },
+      { status: 403 },
     );
   }
 
@@ -117,16 +119,26 @@ export async function POST(request: Request) {
   if (simulation) {
     context = {
       ...simulation,
-      result: calculateSimulation(simulation, paramsFromProfile(profile)),
+      result: calculateSimulation(
+        simulation,
+        paramsFromProfile(
+          simulation.shownGeneration
+            ? { ...profile, generation_kwh_per_kwp: simulation.shownGeneration }
+            : await withCitySun(profile, simulation.state, simulation.city),
+        ),
+      ),
     };
   }
 
-  const aiReply = await askClaude({
-    system: buildChatSystemPrompt(profile, context),
-    messages,
-    maxTokens: 400,
-    temperature: 0.4,
-  });
+  // Limite diário por empresa: ao estourar, segue com as respostas prontas
+  const aiReply = (await consumeAIQuota(profile.id, "chat"))
+    ? await askClaude({
+        system: buildChatSystemPrompt(profile, context),
+        messages,
+        maxTokens: 400,
+        temperature: 0.4,
+      })
+    : null;
 
   // Filtro de saída: se a IA citar/copiar o material interno do empresário,
   // a resposta é descartada e o cliente recebe a resposta segura (fallback).

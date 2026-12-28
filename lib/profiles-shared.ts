@@ -14,6 +14,10 @@ export const RESERVED_SLUGS = [
   "public",
   "_next",
   "favicon-ico",
+  "proposta",
+  "privacidade",
+  "termos",
+  "helivo",
 ];
 
 export function isValidSlug(slug: string): boolean {

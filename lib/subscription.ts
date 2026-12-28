@@ -35,7 +35,7 @@
  *   - No fim, pare o servidor (Ctrl+C no terminal) e rode: npm run dev
  * ========================================================================== */
 
-// Regras de assinatura do SolarSim (usado no servidor e no navegador).
+// Regras de assinatura do Helivo (usado no servidor e no navegador).
 
 export type SubscriptionStatus = "trial" | "active" | "expired" | "canceled";
 export type PlanType = "mensal" | "anual";
@@ -50,23 +50,26 @@ export interface Plan {
   description: string;
 }
 
+/** Duração do teste. O valor que vale é o do banco (supabase/payments.sql): mude os dois juntos. */
+export const TRIAL_DAYS = 21;
+
 export const PLANS: Record<PlanType, Plan> = {
   mensal: {
     id: "mensal",
     name: "Plano Mensal",
-    price: 97.99,
+    price: 69.9,
     periodLabel: "/mês",
     periodDays: 30,
-    monthlyEquivalent: 97.99,
-    description: "Flexibilidade total, renove mês a mês.",
+    monthlyEquivalent: 69.9,
+    description: "Para pagar um mês por vez.",
   },
   anual: {
     id: "anual",
     name: "Plano Anual",
-    price: 959.88,
+    price: 683.88,
     periodLabel: "/ano",
     periodDays: 365,
-    monthlyEquivalent: 79.99,
+    monthlyEquivalent: 56.99,
     description: "O melhor custo-benefício: equivale a 2 meses grátis.",
   },
 };
@@ -76,10 +79,11 @@ export const ANNUAL_SAVINGS = Math.round((PLANS.mensal.price * 12 - PLANS.anual.
 
 export const PLAN_FEATURES = [
   "Link de simulação com a sua marca",
-  "Leads ilimitados no CRM (quente, morno e frio)",
-  "Assistente de vendas com IA 24h",
-  "Proposta comercial em PDF personalizada",
-  "Botão de WhatsApp com resumo da simulação",
+  "Lista de quem chamar a cada dia, com a mensagem pronta",
+  "Clientes sem limite",
+  "Proposta por link, para o cliente aceitar pelo celular",
+  "Leitura da conta de luz por foto",
+  "Assistente que responde as dúvidas dos clientes",
   "Suporte por WhatsApp",
 ];
 

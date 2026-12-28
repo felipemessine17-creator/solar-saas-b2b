@@ -43,14 +43,8 @@
  * ========================================================================== */
 
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  getPayment,
-  isMercadoPagoConfigured,
-  parseExternalReference,
-  verifyWebhookSignature,
-} from "@/lib/mercadopago";
-import { isPlanType, PLANS, type PlanType } from "@/lib/subscription";
+import { settlePayment } from "@/lib/billing";
+import { verifyWebhookSignature } from "@/lib/mercadopago";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,7 +57,7 @@ export const dynamic = "force-dynamic";
  *  quando NEXT_PUBLIC_SITE_URL começa com https://)
  *
  * Fluxo: recebe o aviso → busca o pagamento na API do Mercado Pago →
- * se "approved" e o valor bater com o plano → ativa a assinatura no Supabase.
+ * lib/billing.ts ativa a assinatura (aprovado) ou retira os dias (estorno).
  */
 
 function extractPaymentId(url: URL, body: Record<string, unknown> | null): string | null {
@@ -98,68 +92,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Assinatura inválida." }, { status: 401 });
   }
 
-  if (!isMercadoPagoConfigured()) {
-    console.error("[webhook/mercadopago] MERCADOPAGO_ACCESS_TOKEN não configurado");
-    return NextResponse.json({ error: "Pagamento não configurado." }, { status: 500 });
-  }
-
-  const admin = createAdminClient();
-  if (!admin) {
-    console.error("[webhook/mercadopago] SUPABASE_SERVICE_ROLE_KEY não configurada");
-    return NextResponse.json({ error: "Servidor não configurado." }, { status: 500 });
-  }
-
-  let payment;
-  try {
-    payment = await getPayment(paymentId);
-  } catch (error) {
-    console.error("[webhook/mercadopago]", error instanceof Error ? error.message : error);
+  // Consulta o pagamento na API e acerta a assinatura (aprovação ou estorno)
+  const result = await settlePayment(paymentId);
+  if (result.ok === false) {
+    console.error("[webhook/mercadopago]", result.error);
     // 500 faz o Mercado Pago tentar de novo mais tarde
-    return NextResponse.json({ error: "Falha ao consultar pagamento." }, { status: 500 });
+    return NextResponse.json({ error: "Falha ao processar o pagamento." }, { status: 500 });
   }
-
-  if (!payment) {
-    return NextResponse.json({ received: true, ignored: "pagamento não encontrado" });
-  }
-
-  if (payment.status !== "approved") {
-    // pending / in_process / rejected: nada a fazer agora (virá outro aviso se aprovar)
-    return NextResponse.json({ received: true, status: payment.status });
-  }
-
-  // Quem pagou e qual plano: external_reference (principal) ou metadata (reserva)
-  let reference = parseExternalReference(payment.external_reference);
-  if (!reference && payment.metadata?.user_id && isPlanType(payment.metadata.plan)) {
-    reference = parseExternalReference(`${payment.metadata.user_id}:${payment.metadata.plan}`);
-  }
-  if (!reference) {
-    console.warn("[webhook/mercadopago] pagamento sem referência do SolarSim:", paymentId);
-    return NextResponse.json({ received: true, ignored: "sem referência" });
-  }
-
-  // Confere valor e moeda (evita ativar plano anual pagando o valor do mensal)
-  const plan: PlanType = reference.plan;
-  const expected = PLANS[plan].price;
-  if (payment.currency_id !== "BRL" || Number(payment.transaction_amount ?? 0) + 0.01 < expected) {
-    console.warn(
-      `[webhook/mercadopago] valor divergente no pagamento ${paymentId}: ${payment.transaction_amount} ${payment.currency_id} (esperado ${expected} BRL)`
-    );
-    return NextResponse.json({ received: true, ignored: "valor divergente" });
-  }
-
-  const { data: endsAt, error } = await admin.rpc("activate_subscription", {
-    p_user_id: reference.userId,
-    p_plan: plan,
-    p_payment_id: String(payment.id),
-  });
-
-  if (error) {
-    console.error("[webhook/mercadopago] erro ao ativar assinatura:", error.message);
-    return NextResponse.json({ error: "Falha ao ativar assinatura." }, { status: 500 });
-  }
-
-  console.info(`[webhook/mercadopago] assinatura ${plan} ativada para ${reference.userId} até ${endsAt}`);
-  return NextResponse.json({ received: true, activated: true, plan, subscription_ends_at: endsAt });
+  return NextResponse.json({ received: true, status: result.status });
 }
 
 /** O Mercado Pago às vezes testa a URL com GET: responde OK. */

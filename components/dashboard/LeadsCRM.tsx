@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ChevronDown,
   Inbox,
@@ -9,12 +9,13 @@ import {
   MessageCircle,
   RefreshCw,
   Search,
+  Share2,
   Send,
   StickyNote,
   Trash2,
+  UserPlus,
   Zap,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { formatBRL, formatDateTime, formatNumber, formatPhoneBR, whatsappLink } from "@/lib/format";
 import {
   LEAD_STATUSES,
@@ -24,6 +25,10 @@ import {
   type LeadTemperature,
   type Profile,
 } from "@/lib/types";
+import { dayInBrazil } from "@/lib/follow-up";
+import type { Proposal } from "@/lib/proposal";
+import ProposalActions from "./ProposalActions";
+import type { LeadPatch } from "./useLeads";
 
 const TEMP_META: Record<LeadTemperature, { label: string; emoji: string; badge: string; card: string }> = {
   quente: {
@@ -59,30 +64,34 @@ type StatusFilter = "todos" | LeadStatus;
 
 interface Props {
   profile: Profile;
-  initialLeads: Lead[];
-  onCountChange?: (count: number) => void;
+  leads: Lead[];
+  refreshing: boolean;
+  error: string | null;
+  onRefresh: () => void;
+  onUpdate: (id: string, patch: LeadPatch) => Promise<boolean>;
+  onDelete: (id: string) => Promise<void>;
+  proposals: ReadonlyMap<string, Proposal>;
+  onOpenProposal: (leadId: string) => void;
+  onAdd: () => void;
+  onShare: () => void;
 }
 
-function normalizeLead(raw: Lead): Lead {
-  return {
-    ...raw,
-    bill_value: Number(raw.bill_value),
-    notes: Array.isArray(raw.notes) ? raw.notes : [],
-  };
-}
-
-export default function LeadsCRM({ profile, initialLeads, onCountChange }: Props) {
-  const supabase = useMemo(() => createClient(), []);
-  const [leads, setLeads] = useState<Lead[]>(() => initialLeads.map(normalizeLead));
+export default function LeadsCRM({
+  profile,
+  leads,
+  refreshing,
+  error,
+  onRefresh,
+  onUpdate,
+  onDelete,
+  proposals,
+  onOpenProposal,
+  onAdd,
+  onShare,
+}: Props) {
   const [tempFilter, setTempFilter] = useState<TempFilter>("todos");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("todos");
   const [search, setSearch] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    onCountChange?.(leads.length);
-  }, [leads.length, onCountChange]);
 
   const counts = useMemo(() => {
     const c = { quente: 0, morno: 0, frio: 0, fechado: 0, pipeline: 0 };
@@ -107,139 +116,127 @@ export default function LeadsCRM({ profile, initialLeads, onCountChange }: Props
     });
   }, [leads, tempFilter, statusFilter, search]);
 
-  async function refresh() {
-    setRefreshing(true);
-    setError(null);
-    const { data, error: err } = await supabase
-      .from("leads")
-      .select("*")
-      .eq("profile_id", profile.id)
-      .order("created_at", { ascending: false })
-      .limit(1000);
-    setRefreshing(false);
-    if (err) {
-      setError(`Erro ao atualizar: ${err.message}`);
-      return;
-    }
-    setLeads(((data ?? []) as Lead[]).map(normalizeLead));
+  function confirmDelete(id: string) {
+    if (window.confirm("Excluir este cliente? Não dá para desfazer.")) void onDelete(id);
   }
 
-  async function updateLead(id: string, patch: Partial<Pick<Lead, "status" | "notes">>) {
-    const previous = leads;
-    setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
-    const { error: err } = await supabase.from("leads").update(patch).eq("id", id);
-    if (err) {
-      setLeads(previous);
-      setError(`Não foi possível salvar: ${err.message}`);
-      return false;
-    }
-    return true;
-  }
-
-  async function deleteLead(id: string) {
-    if (!window.confirm("Excluir este lead definitivamente?")) return;
-    const previous = leads;
-    setLeads((ls) => ls.filter((l) => l.id !== id));
-    const { error: err } = await supabase.from("leads").delete().eq("id", id);
-    if (err) {
-      setLeads(previous);
-      setError(`Não foi possível excluir: ${err.message}`);
-    }
-  }
-
-  const statCard = "rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 text-left transition";
+  const statCard = "rounded-2xl bg-white p-2.5 md:p-4 shadow-sm ring-1 ring-slate-200 text-left transition";
 
   return (
     <div className="space-y-5">
-      {/* Resumo / filtros por temperatura */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <button
-          onClick={() => setTempFilter("todos")}
-          className={`${statCard} ${tempFilter === "todos" ? "ring-2 ring-slate-900" : "hover:ring-slate-300"}`}
-        >
-          <p className="text-xs font-medium text-slate-500">Total de leads</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">{leads.length}</p>
-        </button>
-        {(Object.keys(TEMP_META) as LeadTemperature[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTempFilter(tempFilter === t ? "todos" : t)}
-            className={`${statCard} ${tempFilter === t ? "ring-2 ring-slate-900" : "hover:ring-slate-300"}`}
-          >
-            <p className="text-xs font-medium text-slate-500">
-              {TEMP_META[t].emoji} Lead {TEMP_META[t].label}
-            </p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">{counts[t]}</p>
-          </button>
-        ))}
-        <div className={`${statCard} col-span-2 md:col-span-1`}>
-          <p className="text-xs font-medium text-slate-500">Pipeline em aberto</p>
-          <p className="mt-1 text-xl font-bold text-slate-900">{formatBRL(counts.pipeline)}</p>
-          <p className="text-xs text-emerald-600">{counts.fechado} fechado(s)</p>
-        </div>
-      </div>
+      <button
+        type="button"
+        onClick={onAdd}
+        className="flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+      >
+        <UserPlus className="h-4 w-4" /> Cadastrar cliente
+      </button>
 
-      {/* Barra de filtros */}
-      <div className="flex flex-col gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nome, cidade ou telefone"
-            className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-slate-400"
-          />
-        </div>
-        <div className="flex gap-2">
-          <select
-            value={tempFilter}
-            onChange={(e) => setTempFilter(e.target.value as TempFilter)}
-            className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none sm:flex-none"
-          >
-            <option value="todos">Todas as temperaturas</option>
-            <option value="quente">🔥 Quente (≥ R$ 800)</option>
-            <option value="morno">☀️ Morno (R$ 400–799)</option>
-            <option value="frio">❄️ Frio (&lt; R$ 400)</option>
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none sm:flex-none"
-          >
-            <option value="todos">Todos os status</option>
-            {LEAD_STATUSES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
+      {leads.length > 0 && (
+        <>
+          {/* Resumo / filtros por temperatura */}
+          <div className="grid grid-cols-4 gap-2 md:grid-cols-5 md:gap-3">
+            <button
+              onClick={() => setTempFilter("todos")}
+              className={`${statCard} ${tempFilter === "todos" ? "ring-2 ring-slate-900" : "hover:ring-slate-300"}`}
+            >
+              <p className="text-xs font-medium text-slate-500">Todos</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{leads.length}</p>
+            </button>
+            {(Object.keys(TEMP_META) as LeadTemperature[]).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTempFilter(tempFilter === t ? "todos" : t)}
+                className={`${statCard} ${tempFilter === t ? "ring-2 ring-slate-900" : "hover:ring-slate-300"}`}
+              >
+                <p className="text-xs font-medium text-slate-500">
+                  {TEMP_META[t].emoji} {TEMP_META[t].label}
+                </p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">{counts[t]}</p>
+              </button>
             ))}
-          </select>
-          <button
-            onClick={refresh}
-            disabled={refreshing}
-            className="grid w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-60"
-            title="Atualizar lista"
-          >
-            {refreshing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-          </button>
-        </div>
-      </div>
+            <div className={`${statCard} col-span-4 md:col-span-1`}>
+              <p className="text-xs font-medium text-slate-500">Em negociação</p>
+              <p className="mt-1 text-xl font-bold text-slate-900">{formatBRL(counts.pipeline)}</p>
+              <p className="text-xs text-emerald-700">
+                {counts.fechado === 1 ? "1 venda fechada" : `${counts.fechado} vendas fechadas`}
+              </p>
+            </div>
+          </div>
 
-      {error && (
-        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>
+          {/* Barra de filtros */}
+          <div className="flex flex-col gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por nome, cidade ou telefone"
+            aria-label="Buscar cliente"
+                className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-slate-400"
+              />
+            </div>
+            <div className="flex gap-2">
+              <select
+                value={tempFilter}
+                onChange={(e) => setTempFilter(e.target.value as TempFilter)}
+                aria-label="Filtrar por interesse"
+                className="hidden flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none sm:block sm:flex-none"
+              >
+                <option value="todos">Quentes, mornos e frios</option>
+                <option value="quente">🔥 Quente (≥ R$ 800)</option>
+                <option value="morno">☀️ Morno (R$ 400–799)</option>
+                <option value="frio">❄️ Frio (&lt; R$ 400)</option>
+              </select>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none sm:flex-none"
+              >
+                <option value="todos">Todas as etapas</option>
+                {LEAD_STATUSES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={onRefresh}
+                disabled={refreshing}
+                className="grid w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+                title="Atualizar lista"
+                aria-label="Atualizar lista"
+              >
+                {refreshing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+        </>
       )}
+
+      {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>}
 
       {/* Lista */}
       {filtered.length === 0 ? (
         <div className="rounded-2xl bg-white px-6 py-16 text-center shadow-sm ring-1 ring-slate-200">
           <Inbox className="mx-auto h-10 w-10 text-slate-300" />
           <p className="mt-3 font-medium text-slate-700">
-            {leads.length === 0 ? "Nenhum lead ainda" : "Nenhum lead com esses filtros"}
+            {leads.length === 0 ? "Nenhum cliente ainda" : "Ninguém com esse filtro"}
           </p>
           <p className="mt-1 text-sm text-slate-500">
             {leads.length === 0
-              ? "Compartilhe seu link público no WhatsApp, Instagram e Google para começar a receber simulações."
-              : "Ajuste a busca ou os filtros acima."}
+              ? "Envie o seu link. Quem fizer uma simulação aparece aqui."
+              : "Mude a busca ou os filtros acima."}
           </p>
+          {leads.length === 0 && (
+            <button
+              type="button"
+              onClick={onShare}
+              className="mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-700 px-5 font-semibold text-white hover:bg-emerald-800"
+            >
+              <Share2 className="h-5 w-5" /> Enviar o meu link
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -248,16 +245,16 @@ export default function LeadsCRM({ profile, initialLeads, onCountChange }: Props
               key={lead.id}
               lead={lead}
               profile={profile}
-              onStatus={(status) => updateLead(lead.id, { status })}
+              onStatus={(status) => onUpdate(lead.id, { status })}
               onAddNote={(text) =>
-                updateLead(lead.id, {
+                onUpdate(lead.id, {
                   notes: [...lead.notes, { text, created_at: new Date().toISOString() }],
                 })
               }
-              onDeleteNote={(index) =>
-                updateLead(lead.id, { notes: lead.notes.filter((_, i) => i !== index) })
-              }
-              onDelete={() => deleteLead(lead.id)}
+              onDeleteNote={(index) => onUpdate(lead.id, { notes: lead.notes.filter((_, i) => i !== index) })}
+              onDelete={() => confirmDelete(lead.id)}
+              proposal={proposals.get(lead.id) ?? null}
+              onOpenProposal={() => onOpenProposal(lead.id)}
             />
           ))}
         </div>
@@ -275,18 +272,23 @@ interface CardProps {
   onAddNote: (text: string) => Promise<boolean>;
   onDeleteNote: (index: number) => void;
   onDelete: () => void;
+  proposal: Proposal | null;
+  onOpenProposal: () => void;
 }
 
-function LeadCard({ lead, profile, onStatus, onAddNote, onDeleteNote, onDelete }: CardProps) {
+function LeadCard({ lead, profile, onStatus, onAddNote, onDeleteNote, onDelete, proposal, onOpenProposal }: CardProps) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
-  const temp = TEMP_META[lead.temperature];
+  const temp =
+    proposal?.response === "aceita" && lead.status !== "fechado"
+      ? { emoji: "✅", label: "Aceitou", badge: "bg-emerald-50 text-emerald-800 ring-emerald-200", card: "border-l-emerald-600" }
+      : TEMP_META[lead.temperature];
 
   const firstName = lead.name.split(" ")[0];
   const consultant = profile.consultant_name || profile.company_name;
   const waText = `Olá, ${firstName}! Aqui é ${consultant}, da ${profile.company_name}. Vi a sua simulação de energia solar (conta de ${formatBRL(
-    lead.bill_value
+    lead.bill_value,
   )}/mês)${
     lead.monthly_savings ? ` com economia estimada de ${formatBRL(Number(lead.monthly_savings))} por mês` : ""
   }. Posso te ajudar a montar a proposta definitiva?`;
@@ -363,16 +365,18 @@ function LeadCard({ lead, profile, onStatus, onAddNote, onDeleteNote, onDelete }
           href={whatsappLink(lead.whatsapp, waText)}
           target="_blank"
           rel="noreferrer"
-          className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600"
+          className="flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
         >
           <MessageCircle className="h-4 w-4" />
           WhatsApp
         </a>
       </div>
 
+      <ProposalActions proposal={proposal} today={dayInBrazil(new Date())} onOpen={onOpenProposal} />
+
       <button
         onClick={() => setOpen((o) => !o)}
-        className="mt-3 flex items-center justify-between rounded-lg px-1 py-1 text-sm text-slate-600 hover:text-slate-900"
+        className="mt-1 flex min-h-11 items-center justify-between rounded-lg px-1 text-sm text-slate-600 hover:text-slate-900"
       >
         <span className="flex items-center gap-1.5">
           <StickyNote className="h-4 w-4" />
@@ -383,7 +387,7 @@ function LeadCard({ lead, profile, onStatus, onAddNote, onDeleteNote, onDelete }
 
       {open && (
         <div className="mt-2 space-y-2 border-t border-slate-100 pt-3">
-          {lead.notes.length === 0 && <p className="text-xs text-slate-400">Nenhuma nota ainda.</p>}
+          {lead.notes.length === 0 && <p className="text-xs text-slate-500">Nenhuma nota ainda.</p>}
           <ul className="max-h-48 space-y-2 overflow-y-auto">
             {lead.notes.map((n: LeadNote, i: number) => (
               <li key={`${n.created_at}-${i}`} className="group rounded-lg bg-slate-50 px-3 py-2 text-sm">
@@ -397,7 +401,7 @@ function LeadCard({ lead, profile, onStatus, onAddNote, onDeleteNote, onDelete }
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <p className="mt-0.5 text-[11px] text-slate-400">{formatDateTime(n.created_at)}</p>
+                <p className="mt-0.5 text-xs text-slate-500">{formatDateTime(n.created_at)}</p>
               </li>
             ))}
           </ul>
@@ -417,11 +421,8 @@ function LeadCard({ lead, profile, onStatus, onAddNote, onDeleteNote, onDelete }
               {savingNote ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </button>
           </form>
-          <button
-            onClick={onDelete}
-            className="flex items-center gap-1 pt-1 text-xs text-slate-400 hover:text-red-600"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Excluir lead
+          <button onClick={onDelete} className="flex items-center gap-1 pt-1 text-xs text-slate-500 hover:text-red-600">
+            <Trash2 className="h-3.5 w-3.5" /> Excluir cliente
           </button>
         </div>
       )}

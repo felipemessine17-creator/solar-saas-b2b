@@ -41,8 +41,8 @@ export type LeadTemperature = "quente" | "morno" | "frio";
 
 export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
   { value: "novo", label: "Novo" },
-  { value: "em_contato", label: "Em Contato" },
-  { value: "visita_agendada", label: "Visita Agendada" },
+  { value: "em_contato", label: "Em contato" },
+  { value: "visita_agendada", label: "Visita agendada" },
   { value: "fechado", label: "Fechado" },
   { value: "perdido", label: "Perdido" },
 ];
@@ -71,7 +71,10 @@ export interface Profile {
   updated_at: string;
 }
 
-/** Campos do perfil que podem ir para a página pública. */
+/**
+ * Campos do perfil que podem ir para a página pública.
+ * Nunca inclua aqui faq_rules (material interno) nem dados de assinatura.
+ */
 export type PublicProfile = Pick<
   Profile,
   | "id"
@@ -87,18 +90,26 @@ export type PublicProfile = Pick<
   | "tariff_kwh"
   | "monthly_interest_rate"
   | "max_installments"
-  | "faq_rules"
-  | "subscription_status"
-  | "trial_ends_at"
-  | "subscription_ends_at"
->;
+> & {
+  /** Teste ou assinatura em dia. As datas e o plano nunca saem do servidor. */
+  is_active: boolean;
+};
 
-export const PUBLIC_PROFILE_FIELDS =
-  "id, slug, company_name, consultant_name, whatsapp, primary_color, logo_url, panel_power_w, generation_kwh_per_kwp, price_per_kwp, tariff_kwh, monthly_interest_rate, max_installments, faq_rules, subscription_status, trial_ends_at, subscription_ends_at";
+/** Perfil + regras internas. Uso EXCLUSIVO do servidor (rotas /api/ai/*). */
+export type AIProfile = PublicProfile & { faq_rules: string };
+
+
+/** Resultado de um contato registrado na tela "Chamar hoje". */
+export type ContactOutcome = "sem_resposta" | "respondeu" | "visita" | "fechou" | "perdeu" | "nao_chamar";
 
 export interface LeadNote {
   text: string;
   created_at: string;
+  /** contato: registrado na tela Hoje. simulacao: o cliente simulou de novo. */
+  kind?: "contato" | "simulacao";
+  outcome?: ContactOutcome;
+  /** Dia do próximo contato ou da visita (AAAA-MM-DD, horário de Brasília). */
+  next_on?: string;
 }
 
 export interface Lead {

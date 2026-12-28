@@ -87,34 +87,40 @@ export default function ChatWidget({ slug, companyName, consultantName, brand, b
     <div className="print:hidden">
       {!open && (
         <button
+          type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full py-3 pl-3 pr-4 text-sm font-semibold shadow-2xl ring-4 ring-white transition hover:scale-[1.02] sm:bottom-6 sm:right-6"
-          style={{ backgroundColor: brand, color: brandText }}
-          aria-label="Abrir assistente virtual"
+          className="flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-semibold text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50"
         >
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
-            <MessagesSquare className="h-4 w-4" />
-          </span>
-          <span className="hidden sm:inline">Dúvidas sobre Energia Solar? Pergunte à IA</span>
-          <span className="sm:hidden">Pergunte à IA</span>
+          <MessagesSquare className="h-5 w-5" /> Tirar uma dúvida agora
         </button>
       )}
 
       {open && (
-        <div className="fixed inset-x-2 bottom-2 z-50 flex max-h-[80vh] flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[380px]">
-          <div className="flex items-center justify-between px-4 py-3" style={{ backgroundColor: brand, color: brandText }}>
+        <div
+          role="dialog"
+          aria-label="Assistente virtual"
+          className="dialog-in fixed inset-x-2 bottom-2 z-50 flex max-h-[80vh] flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[380px]"
+        >
+          <div
+            className="flex items-center justify-between px-4 py-3"
+            style={{ backgroundColor: brand, color: brandText }}
+          >
             <div className="flex items-center gap-2">
               <span className="grid h-9 w-9 place-items-center rounded-full bg-white/20">
                 <Bot className="h-5 w-5" />
               </span>
               <div>
                 <p className="text-sm font-semibold leading-tight">Assistente {companyName}</p>
-                <p className="flex items-center gap-1 text-[11px] opacity-85">
-                  <Sparkles className="h-3 w-3" /> Responde na hora
+                <p className="flex items-center gap-1 text-xs opacity-85">
+                  <Sparkles className="h-3 w-3" /> Inteligência artificial, pode errar
                 </p>
               </div>
             </div>
-            <button onClick={() => setOpen(false)} className="rounded-full p-1.5 hover:bg-white/20" aria-label="Fechar chat">
+            <button
+              onClick={() => setOpen(false)}
+              className="rounded-full p-1.5 hover:bg-white/20"
+              aria-label="Fechar chat"
+            >
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -124,7 +130,9 @@ export default function ChatWidget({ slug, companyName, consultantName, brand, b
               <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                 <div
                   className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                    m.role === "user" ? "rounded-br-md" : "rounded-bl-md bg-white text-slate-700 shadow-sm ring-1 ring-slate-100"
+                    m.role === "user"
+                      ? "rounded-br-md"
+                      : "rounded-bl-md bg-white text-slate-700 shadow-sm ring-1 ring-slate-100"
                   }`}
                   style={m.role === "user" ? { backgroundColor: brand, color: brandText } : undefined}
                 >

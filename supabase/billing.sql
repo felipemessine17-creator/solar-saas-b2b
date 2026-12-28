@@ -40,7 +40,7 @@
 -- ==========================================================================
 
 -- =====================================================================
---  SOLARSIM — Assinaturas (teste grátis de 7 dias + Mercado Pago)
+--  HELIVO — Assinaturas (teste grátis de 21 dias + Mercado Pago)
 --  Cole no SQL Editor do Supabase e clique em Run.
 --  Pode rodar mais de uma vez (não apaga nada).
 -- =====================================================================
@@ -52,14 +52,14 @@ alter table public.profiles add column if not exists subscription_ends_at timest
 alter table public.profiles add column if not exists plan_type            text;
 alter table public.profiles add column if not exists mp_last_payment_id   text;
 
--- 2) Padrões: todo novo cadastro começa em teste grátis de 7 dias
+-- 2) Padrões: todo novo cadastro começa em teste grátis de 21 dias
 alter table public.profiles alter column subscription_status set default 'trial';
-alter table public.profiles alter column trial_ends_at set default (now() + interval '7 days');
+alter table public.profiles alter column trial_ends_at set default (now() + interval '21 days');
 
--- 3) Contas antigas sem dados de assinatura ganham 7 dias a partir de agora
+-- 3) Contas antigas sem dados de assinatura ganham 21 dias a partir de agora
 update public.profiles
    set subscription_status = coalesce(subscription_status, 'trial'),
-       trial_ends_at       = coalesce(trial_ends_at, now() + interval '7 days')
+       trial_ends_at       = coalesce(trial_ends_at, now() + interval '21 days')
  where subscription_status is null or trial_ends_at is null;
 
 alter table public.profiles alter column subscription_status set not null;

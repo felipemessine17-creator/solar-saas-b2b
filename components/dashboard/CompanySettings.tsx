@@ -1,20 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import {
-  Bot,
-  Calculator,
-  ImageUp,
-  LoaderCircle,
-  Palette,
-  Save,
-  Store,
-  Trash2,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Bot, Calculator, ImageUp, LoaderCircle, Palette, Save, Store, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isValidSlug, RESERVED_SLUGS } from "@/lib/profiles-shared";
-import { calculateSimulation } from "@/lib/solar";
+import { AUTO_GENERATION, calculateSimulation } from "@/lib/solar";
 import { formatBRL, formatNumber, formatPhoneBR, onlyDigits, readableTextColor, safeColor } from "@/lib/format";
+import { isValidPhoneBR } from "@/lib/contact";
+import { friendlyError } from "@/lib/errors";
 import type { Profile } from "@/lib/types";
 
 interface Props {
@@ -67,8 +60,10 @@ function toForm(p: Profile): FormState {
 }
 
 function parseNum(value: string): number {
-  const normalized = value.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  return Number.parseFloat(normalized);
+  const clean = value.replace(/\s|R\$/gi, "");
+  // "4.000" é quatro mil, mas "0.957" é menos de um real
+  const normalized = /^0\./.test(clean) ? clean : clean.replace(/\.(?=\d{3}(\D|$))/g, "");
+  return Number.parseFloat(normalized.replace(",", "."));
 }
 
 function sanitizeSlug(value: string): string {
@@ -96,6 +91,9 @@ const NUMBER_RULES: {
   { key: "max_installments", label: "Prazo máximo", min: 1, max: 240 },
 ];
 
+/** Campos que ficam dentro de "Ajustes do cálculo". */
+const HIDDEN_RULES: (keyof FormState)[] = ["generation_kwh_per_kwp", "tariff_kwh"];
+
 export default function CompanySettings({ profile, onSaved }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -105,8 +103,19 @@ export default function CompanySettings({ profile, onSaved }: Props) {
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+  // O "salvo" some sozinho; erro fica até ser corrigido
+  useEffect(() => {
+    if (message?.type !== "ok") return;
+    const timer = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setMessage(null);
     setForm((f) => ({ ...f, [key]: value }));
+  };
+  const autoSun = parseNum(form.generation_kwh_per_kwp) === AUTO_GENERATION;
+  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(profile));
 
   const preview = useMemo(() => {
     const params = {
@@ -147,14 +156,14 @@ export default function CompanySettings({ profile, onSaved }: Props) {
 
     if (error) {
       setUploading(false);
-      setMessage({ type: "error", text: `Falha no upload: ${error.message}` });
+      setMessage({ type: "error", text: friendlyError(error, "enviar a logo") });
       return;
     }
 
     const { data } = supabase.storage.from("logos").getPublicUrl(path);
     set("logo_url", data.publicUrl);
     setUploading(false);
-    setMessage({ type: "ok", text: "Logo enviada! Clique em Salvar alterações para aplicar." });
+    setMessage({ type: "ok", text: "Logo enviada! Falta salvar." });
   }
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
@@ -183,8 +192,8 @@ export default function CompanySettings({ profile, onSaved }: Props) {
     }
 
     const whatsappDigits = onlyDigits(form.whatsapp);
-    if (whatsappDigits && (whatsappDigits.length < 10 || whatsappDigits.length > 13)) {
-      setMessage({ type: "error", text: "WhatsApp inválido. Use DDD + número." });
+    if (whatsappDigits && !isValidPhoneBR(whatsappDigits)) {
+      setMessage({ type: "error", text: "Confira o WhatsApp com DDD." });
       return;
     }
 
@@ -194,7 +203,7 @@ export default function CompanySettings({ profile, onSaved }: Props) {
       if (!Number.isFinite(value) || value < rule.min || value > rule.max) {
         setMessage({
           type: "error",
-          text: `${rule.label}: informe um valor entre ${rule.min} e ${rule.max}.`,
+          text: `${rule.label}: use um valor entre ${rule.min.toLocaleString("pt-BR")} e ${rule.max.toLocaleString("pt-BR")}.${HIDDEN_RULES.includes(rule.key) ? " Está em Ajustes do cálculo." : ""}`,
         });
         return;
       }
@@ -224,12 +233,7 @@ export default function CompanySettings({ profile, onSaved }: Props) {
       faq_rules: form.faq_rules.trim().slice(0, 8000),
     };
 
-    const { data, error } = await supabase
-      .from("profiles")
-      .update(payload)
-      .eq("id", profile.id)
-      .select("*")
-      .single();
+    const { data, error } = await supabase.from("profiles").update(payload).eq("id", profile.id).select("*").single();
 
     setSaving(false);
 
@@ -239,7 +243,7 @@ export default function CompanySettings({ profile, onSaved }: Props) {
           ? "Esse link público já está em uso por outra empresa. Escolha outro."
           : error.code === "23514"
             ? "Algum valor está fora do permitido. Revise os campos."
-            : `Erro ao salvar: ${error.message}`;
+            : friendlyError(error);
       setMessage({ type: "error", text });
       return;
     }
@@ -247,7 +251,7 @@ export default function CompanySettings({ profile, onSaved }: Props) {
     const updated = data as Profile;
     onSaved(updated);
     setForm(toForm(updated));
-    setMessage({ type: "ok", text: "Alterações salvas! Seu link público já está atualizado." });
+    setMessage({ type: "ok", text: "Alterações salvas! Seu link já está atualizado." });
   }
 
   const label = "mb-1 block text-sm font-medium text-slate-700";
@@ -262,20 +266,34 @@ export default function CompanySettings({ profile, onSaved }: Props) {
         {/* Identidade */}
         <section className={card}>
           <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900">
-            <Store className="h-5 w-5 text-slate-500" /> Identidade da empresa
+            <Store className="h-5 w-5 text-slate-500" /> Sua empresa
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className={label}>Nome da empresa</label>
-              <input className={input} value={form.company_name} onChange={(e) => set("company_name", e.target.value)} />
+              <input
+                aria-label="Nome da empresa"
+                maxLength={80}
+                className={input}
+                value={form.company_name}
+                onChange={(e) => set("company_name", e.target.value)}
+              />
             </div>
             <div>
-              <label className={label}>Nome do consultor</label>
-              <input className={input} value={form.consultant_name} onChange={(e) => set("consultant_name", e.target.value)} placeholder="Quem atende o cliente" />
+              <label className={label}>Seu nome</label>
+              <input
+                aria-label="Seu nome"
+                maxLength={60}
+                className={input}
+                value={form.consultant_name}
+                onChange={(e) => set("consultant_name", e.target.value)}
+                placeholder="Quem atende o cliente"
+              />
             </div>
             <div>
               <label className={label}>WhatsApp (com DDD)</label>
               <input
+                aria-label="WhatsApp (com DDD)"
                 className={input}
                 inputMode="tel"
                 value={form.whatsapp}
@@ -285,17 +303,18 @@ export default function CompanySettings({ profile, onSaved }: Props) {
               <p className={hint}>Os clientes vão falar com você por esse número.</p>
             </div>
             <div>
-              <label className={label}>Link público (slug)</label>
+              <label className={label}>Endereço do seu link</label>
               <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 focus-within:border-slate-400 focus-within:ring-4 focus-within:ring-slate-100">
                 <span className="bg-slate-50 px-3 py-2.5 text-sm text-slate-500">/</span>
                 <input
+                  aria-label="Endereço do seu link"
                   className="w-full px-2 py-2.5 text-slate-900 outline-none"
                   value={form.slug}
                   onChange={(e) => set("slug", sanitizeSlug(e.target.value))}
                   placeholder="joao-solar"
                 />
               </div>
-              <p className={hint}>Letras minúsculas, números e hífens.</p>
+              <p className={hint}>Se mudar, os links que você já enviou param de funcionar.</p>
             </div>
           </div>
         </section>
@@ -303,13 +322,14 @@ export default function CompanySettings({ profile, onSaved }: Props) {
         {/* Marca */}
         <section className={card}>
           <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900">
-            <Palette className="h-5 w-5 text-slate-500" /> Marca
+            <Palette className="h-5 w-5 text-slate-500" /> Cor e logo
           </h2>
           <div className="grid gap-6 sm:grid-cols-2">
             <div>
               <label className={label}>Cor principal</label>
               <div className="flex items-center gap-3">
                 <input
+                  aria-label="Cor principal"
                   type="color"
                   value={/^#[0-9a-fA-F]{6}$/.test(form.primary_color) ? form.primary_color : "#F59E0B"}
                   onChange={(e) => set("primary_color", e.target.value.toUpperCase())}
@@ -317,6 +337,7 @@ export default function CompanySettings({ profile, onSaved }: Props) {
                 />
                 <input
                   className={input}
+                  aria-label="Código da cor"
                   value={form.primary_color}
                   onChange={(e) => set("primary_color", e.target.value.trim())}
                   maxLength={7}
@@ -328,7 +349,7 @@ export default function CompanySettings({ profile, onSaved }: Props) {
                     key={c}
                     type="button"
                     onClick={() => set("primary_color", c)}
-                    className={`h-7 w-7 rounded-full ring-2 ring-offset-2 transition ${
+                    className={`h-9 w-9 rounded-full ring-2 ring-offset-2 transition ${
                       form.primary_color.toUpperCase() === c ? "ring-slate-900" : "ring-transparent"
                     }`}
                     style={{ backgroundColor: c }}
@@ -346,7 +367,7 @@ export default function CompanySettings({ profile, onSaved }: Props) {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={form.logo_url} alt="Logo" className="h-full w-full object-contain" />
                   ) : (
-                    <ImageUp className="h-6 w-6 text-slate-400" />
+                    <ImageUp className="h-6 w-6 text-slate-500" />
                   )}
                 </div>
                 <div className="flex flex-col gap-2">
@@ -369,14 +390,26 @@ export default function CompanySettings({ profile, onSaved }: Props) {
                     </button>
                   )}
                 </div>
-                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={handleLogoUpload} />
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  className="hidden"
+                  onChange={handleLogoUpload}
+                />
               </div>
-              <input
-                className={`${input} mt-3`}
-                value={form.logo_url}
-                onChange={(e) => set("logo_url", e.target.value)}
-                placeholder="ou cole a URL da logo (https://...)"
-              />
+              <details className="mt-2">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm text-slate-600">
+                  Minha logo já está na internet
+                </summary>
+                <input
+                  className={input}
+                  value={form.logo_url}
+                  onChange={(e) => set("logo_url", e.target.value)}
+                  placeholder="https://..."
+                  aria-label="Endereço da logo"
+                />
+              </details>
             </div>
           </div>
         </section>
@@ -384,53 +417,120 @@ export default function CompanySettings({ profile, onSaved }: Props) {
         {/* Parâmetros de cálculo */}
         <section className={card}>
           <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900">
-            <Calculator className="h-5 w-5 text-slate-500" /> Preços e parâmetros de cálculo
+            <Calculator className="h-5 w-5 text-slate-500" /> Seus preços
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className={label}>Preço por kWp instalado (R$)</label>
+              <input
+                aria-label="Preço por kWp instalado (R$)"
+                className={input}
+                inputMode="decimal"
+                value={form.price_per_kwp}
+                onChange={(e) => set("price_per_kwp", e.target.value)}
+              />
+              <p className={hint}>Com placas, inversor e instalação</p>
+            </div>
             <div>
               <label className={label}>Potência da placa (W)</label>
-              <input className={input} inputMode="numeric" value={form.panel_power_w} onChange={(e) => set("panel_power_w", e.target.value)} />
+              <input
+                aria-label="Potência da placa (W)"
+                className={input}
+                inputMode="numeric"
+                value={form.panel_power_w}
+                onChange={(e) => set("panel_power_w", e.target.value)}
+              />
               <p className={hint}>Ex.: 550, 585, 610</p>
             </div>
             <div>
-              <label className={label}>Geração média (kWh/kWp/mês)</label>
-              <input className={input} inputMode="decimal" value={form.generation_kwh_per_kwp} onChange={(e) => set("generation_kwh_per_kwp", e.target.value)} />
-              <p className={hint}>Brasil: geralmente entre 100 e 140</p>
+              <label className={label}>Juros do financiamento (% ao mês)</label>
+              <input
+                aria-label="Juros do financiamento (% ao mês)"
+                className={input}
+                inputMode="decimal"
+                value={form.monthly_interest_rate}
+                onChange={(e) => set("monthly_interest_rate", e.target.value)}
+              />
+              <p className={hint}>Peça ao banco que você usa</p>
             </div>
             <div>
-              <label className={label}>Preço médio por kWp (R$)</label>
-              <input className={input} inputMode="decimal" value={form.price_per_kwp} onChange={(e) => set("price_per_kwp", e.target.value)} />
-              <p className={hint}>Valor do sistema instalado</p>
-            </div>
-            <div>
-              <label className={label}>Tarifa de energia (R$/kWh)</label>
-              <input className={input} inputMode="decimal" value={form.tariff_kwh} onChange={(e) => set("tariff_kwh", e.target.value)} />
-              <p className={hint}>Usada para converter a conta em kWh</p>
-            </div>
-            <div>
-              <label className={label}>Taxa de juros mensal (%)</label>
-              <input className={input} inputMode="decimal" value={form.monthly_interest_rate} onChange={(e) => set("monthly_interest_rate", e.target.value)} />
-              <p className={hint}>Do financiamento solar</p>
-            </div>
-            <div>
-              <label className={label}>Prazo máximo (meses)</label>
-              <input className={input} inputMode="numeric" value={form.max_installments} onChange={(e) => set("max_installments", e.target.value)} />
+              <label className={label}>Parcelas do financiamento</label>
+              <input
+                aria-label="Parcelas do financiamento"
+                className={input}
+                inputMode="numeric"
+                value={form.max_installments}
+                onChange={(e) => set("max_installments", e.target.value)}
+              />
               <p className={hint}>Ex.: 60, 72, 84, 120</p>
             </div>
           </div>
+          <details className="mt-4 rounded-xl ring-1 ring-slate-200">
+            <summary className="flex min-h-12 cursor-pointer items-center px-4 text-sm font-semibold text-slate-700">
+              Ajustes do cálculo
+            </summary>
+            <div className="grid gap-4 px-4 pb-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="flex min-h-11 items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={autoSun}
+                    onChange={(e) =>
+                      set(
+                        "generation_kwh_per_kwp",
+                        e.target.checked ? String(AUTO_GENERATION) : String(AUTO_GENERATION - 5),
+                      )
+                    }
+                    className="mt-0.5 h-5 w-5 shrink-0"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-slate-800">
+                      Usar o sol da cidade de cada cliente
+                    </span>
+                    <span className="block text-xs text-slate-600">
+                      Recomendado. Desmarque só se você já tem um número próprio.
+                    </span>
+                  </span>
+                </label>
+                {!autoSun && (
+                  <label className="mt-3 block">
+                    <span className={label}>Geração média (kWh por kWp ao mês)</span>
+                    <input
+                      className={input}
+                      inputMode="decimal"
+                      value={form.generation_kwh_per_kwp}
+                      onChange={(e) => set("generation_kwh_per_kwp", e.target.value)}
+                    />
+                  </label>
+                )}
+              </div>
+              <div>
+                <label className={label}>Tarifa de energia (R$/kWh)</label>
+                <input
+                  aria-label="Tarifa de energia (R$/kWh)"
+                  className={input}
+                  inputMode="decimal"
+                  value={form.tariff_kwh}
+                  onChange={(e) => set("tariff_kwh", e.target.value)}
+                />
+                <p className={hint}>Usada para converter a conta em kWh</p>
+              </div>
+            </div>
+          </details>
         </section>
 
         {/* Regras para IA */}
         <section className={card}>
           <h2 className="mb-1 flex items-center gap-2 font-semibold text-slate-900">
-            <Bot className="h-5 w-5 text-slate-500" /> Regras e FAQ da empresa (alimenta a IA)
+            <Bot className="h-5 w-5 text-slate-500" /> O que o assistente pode responder
           </h2>
           <p className="mb-3 text-sm text-slate-500">
-            Prazo de instalação, garantias, formas de pagamento, regiões atendidas. O assistente
-            virtual usa este texto para responder seus clientes.
+            Escreva do seu jeito: prazo, garantia, formas de pagamento e cidades que você atende. O assistente do seu
+            link responde os clientes com base nisto.
           </p>
           <textarea
-            className={`${input} min-h-[220px] font-mono text-sm`}
+            aria-label="O que o assistente pode responder"
+            className={`${input} min-h-[220px] text-base`}
             value={form.faq_rules}
             onChange={(e) => set("faq_rules", e.target.value)}
             placeholder={FAQ_PLACEHOLDER}
@@ -443,16 +543,16 @@ export default function CompanySettings({ profile, onSaved }: Props) {
       {/* Coluna lateral */}
       <aside className="space-y-4 lg:sticky lg:top-32 lg:self-start">
         <div className={card}>
-          <h3 className="mb-3 text-sm font-semibold text-slate-900">Pré-visualização do cálculo</h3>
-          <p className="mb-3 text-xs text-slate-500">Exemplo com conta de R$ 500/mês, telhado cerâmico:</p>
+          <h3 className="mb-3 text-sm font-semibold text-slate-900">O que o cliente vai ver</h3>
+          <p className="mb-3 text-xs text-slate-500">Exemplo de quem paga R$ 500 de luz por mês:</p>
           <dl className="space-y-2 text-sm">
             {[
               ["Sistema", `${formatNumber(preview.systemKwp)} kWp`],
               ["Placas", `${preview.panelsCount} × ${preview.panelPowerW} W`],
-              ["Economia/mês", formatBRL(preview.monthlySavings)],
+              ["Economia por mês", formatBRL(preview.monthlySavings)],
               ["Investimento", formatBRL(preview.estimatedPrice)],
               ["Parcela", `${preview.installments}× ${formatBRL(preview.installmentValue)}`],
-              ["Payback", preview.paybackYears ? `${formatNumber(preview.paybackYears, 1)} anos` : "—"],
+              ["Se paga em", preview.paybackYears ? `${formatNumber(preview.paybackYears, 1)} anos` : "—"],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3">
                 <dt className="text-slate-500">{k}</dt>
@@ -473,7 +573,7 @@ export default function CompanySettings({ profile, onSaved }: Props) {
 
         {message && (
           <p
-            className={`rounded-xl px-4 py-3 text-sm ring-1 ${
+            className={`hidden rounded-xl px-4 py-3 text-sm ring-1 lg:block ${
               message.type === "ok"
                 ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
                 : "bg-red-50 text-red-700 ring-red-200"
@@ -486,12 +586,36 @@ export default function CompanySettings({ profile, onSaved }: Props) {
         <button
           type="submit"
           disabled={saving}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+          className="hidden w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 lg:flex font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
         >
           {saving ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
           Salvar alterações
         </button>
       </aside>
+
+      {/* No celular o botão acompanha a tela: ninguém precisa rolar até o fim para salvar */}
+      {(dirty || saving || message) && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 border-t border-slate-200 bg-white p-3 sm:bottom-0 lg:hidden">
+          {message && (
+            <p
+              role="status"
+              className={`rounded-xl px-4 py-3 text-sm ${message.type === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"} ${dirty ? "mb-3" : ""}`}
+            >
+              {message.text}
+            </p>
+          )}
+          {(dirty || saving) && (
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-60"
+            >
+              {saving ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
+              Salvar alterações
+            </button>
+          )}
+        </div>
+      )}
     </form>
   );
 }

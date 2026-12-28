@@ -75,11 +75,11 @@ export default function SubscriptionExpired({
     router.refresh();
   }
 
-  const title = reason === "trial" ? "Seu teste grátis de 7 dias encerrou" : "Sua assinatura venceu";
+  const title = reason === "trial" ? "Seu teste grátis encerrou" : "Sua assinatura venceu";
   const subtitle =
     reason === "trial"
-      ? "Gostou de ver suas simulações virando leads? Escolha um plano e continue vendendo mais energia solar."
-      : "Renove para reativar seu link de simulação, o CRM e o assistente com IA.";
+      ? "Escolha um plano para o seu link voltar a receber clientes."
+      : "Renove para o seu link voltar a receber clientes.";
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
@@ -88,7 +88,7 @@ export default function SubscriptionExpired({
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-400 text-slate-900">
             <Sun className="h-5 w-5" />
           </span>
-          SolarSim
+          Helivo
         </div>
         <button
           onClick={signOut}
@@ -107,7 +107,7 @@ export default function SubscriptionExpired({
             </p>
             <button
               onClick={() => router.refresh()}
-              className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700"
+              className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-700"
             >
               <RefreshCw className="h-4 w-4" /> Atualizar
             </button>
@@ -131,10 +131,10 @@ export default function SubscriptionExpired({
           </span>
           <h1 className="mt-5 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{title}</h1>
           <p className="mt-3 text-base text-slate-600">{subtitle}</p>
-          <p className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm text-slate-600 ring-1 ring-slate-200">
-            <Database className="h-4 w-4 text-slate-400" />
+          <p className="mx-auto mt-4 w-fit rounded-2xl bg-white px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
+            <Database className="mr-2 inline h-4 w-4 -translate-y-px text-slate-500" />
             Os dados da <strong className="text-slate-800">{companyName}</strong> estão salvos
-            {leadCount > 0 ? ` — incluindo ${leadCount} lead${leadCount > 1 ? "s" : ""}` : ""}.
+            {leadCount > 0 ? `, com ${leadCount} cliente${leadCount > 1 ? "s" : ""}` : ""}.
           </p>
         </section>
 
@@ -142,8 +142,8 @@ export default function SubscriptionExpired({
           <PricingPlans userId={userId} userEmail={userEmail} supportWhatsapp={supportWhatsapp} />
         </div>
 
-        <p className="mt-8 text-center text-xs text-slate-400">
-          Enquanto a conta estiver inativa, seu link público mostra uma mensagem de indisponibilidade para os visitantes.
+        <p className="mt-8 text-center text-xs text-slate-500">
+          Enquanto a conta estiver inativa, seu link público avisa os visitantes de que está fora do ar.
         </p>
       </main>
     </div>

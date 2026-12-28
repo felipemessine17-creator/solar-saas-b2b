@@ -50,3 +50,36 @@ export async function askClaude(options: {
     return null;
   }
 }
+
+/** Lê uma foto ou um PDF com o Claude. Retorna null em qualquer falha. */
+export async function readDocumentWithClaude(options: {
+  prompt: string;
+  mediaType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+  base64: string;
+}): Promise<string | null> {
+  const anthropic = getClient();
+  if (!anthropic) return null;
+
+  const { mediaType, base64 } = options;
+  const document: Anthropic.ContentBlockParam =
+    mediaType === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: mediaType, data: base64 } }
+      : { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } };
+
+  try {
+    const response = await anthropic.messages.create(
+      {
+        model: AI_MODEL,
+        // Folga para modelos que pensam antes de responder
+        max_tokens: 3000,
+        system: options.prompt,
+        messages: [{ role: "user", content: [document, { type: "text", text: "Extraia os dados desta conta de luz." }] }],
+      },
+      { timeout: 40_000, maxRetries: 0 }
+    );
+    return response.content.map((block) => (block.type === "text" ? block.text : "")).join("").trim() || null;
+  } catch (error) {
+    console.error("[ai] falha ao ler documento:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}

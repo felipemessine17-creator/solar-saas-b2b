@@ -1,4 +1,4 @@
-# SolarSim — Micro-SaaS para Integradores de Energia Solar
+# Helivo — Micro-SaaS para Integradores de Energia Solar
 
 Next.js 15 (App Router) + TypeScript + Tailwind + Supabase + Claude (Anthropic).
 

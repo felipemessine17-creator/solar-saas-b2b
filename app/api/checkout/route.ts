@@ -88,7 +88,7 @@ export async function POST(request: Request) {
   // Fallback: Mercado Pago ainda não configurado → ativação manual pelo WhatsApp
   if (!isMercadoPagoConfigured()) {
     const support = getSupportWhatsapp();
-    const text = `Olá! Quero assinar o SolarSim — ${PLANS[plan].name} (${PLANS[plan].price.toFixed(2).replace(".", ",")}). Meu e-mail de cadastro: ${user.email ?? ""}`;
+    const text = `Olá! Quero assinar o Helivo — ${PLANS[plan].name} (${PLANS[plan].price.toFixed(2).replace(".", ",")}). Meu e-mail de cadastro: ${user.email ?? ""}`;
     return NextResponse.json({
       fallback: true,
       message:

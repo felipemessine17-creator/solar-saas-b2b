@@ -45,15 +45,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, BadgeCheck, Clock } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import PaymentHistory, { type PaymentRow } from "@/components/billing/PaymentHistory";
+import CancelPlan from "@/components/billing/CancelPlan";
 import PricingPlans from "@/components/billing/PricingPlans";
 import { formatDate } from "@/lib/format";
 import { getSupportWhatsapp } from "@/lib/mercadopago";
+import { refundOffer } from "@/lib/refund";
 import { getAccessState, PLANS } from "@/lib/subscription";
 import type { Profile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Planos e assinatura — SolarSim" };
+export const metadata = { title: "Planos e assinatura — Helivo" };
 
 export default async function AssinaturaPage() {
   const supabase = await createClient();
@@ -67,14 +70,23 @@ export default async function AssinaturaPage() {
   if (!data) redirect("/dashboard");
 
   const profile = data as Profile;
+  // Sem a tabela (payments.sql ainda não rodou), a lista vem vazia e não aparece
+  const { data: payments } = await supabase
+    .from("payments")
+    .select("id, plan, amount, status, period_start, period_end, created_at")
+    .eq("profile_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(24);
   const access = getAccessState(profile);
+  const rows = (payments ?? []) as PaymentRow[];
+  const offer = refundOffer(rows);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
-      <main className="mx-auto max-w-5xl px-5 py-8">
+      <main className="screen-in mx-auto max-w-5xl px-5 py-8">
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800"
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800"
         >
           <ArrowLeft className="h-4 w-4" /> Voltar ao painel
         </Link>
@@ -83,21 +95,19 @@ export default async function AssinaturaPage() {
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
             {access.kind === "active" ? "Sua assinatura" : "Escolha seu plano"}
           </h1>
-          <p className="mt-3 text-slate-600">
-            Mantenha seu link de simulação no ar, capture leads todos os dias e feche mais vendas de energia solar.
-          </p>
+          <p className="mt-3 text-slate-600">Uma venda a mais no ano já paga a assinatura.</p>
 
           {access.kind === "trial" && (
-            <p className="mx-auto mt-5 inline-flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
-              <Clock className="h-4 w-4" />
-              Teste grátis: {access.daysLeft === 1 ? "resta 1 dia" : `restam ${access.daysLeft} dias`}. Assine agora e
-              não perca nenhum lead.
+            <p className="mx-auto mt-5 w-fit rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+              <Clock className="mr-2 inline h-4 w-4 -translate-y-px" />
+              Teste grátis: {access.daysLeft === 1 ? "resta 1 dia" : `restam ${access.daysLeft} dias`}. Se assinar
+              agora, os dias que faltam continuam valendo.
             </p>
           )}
 
           {access.kind === "active" && (
-            <p className="mx-auto mt-5 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200">
-              <BadgeCheck className="h-4 w-4" />
+            <p className="mx-auto mt-5 w-fit rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
+              <BadgeCheck className="mr-2 inline h-4 w-4 -translate-y-px" />
               {profile.plan_type ? PLANS[profile.plan_type].name : "Assinatura"} ativa
               {profile.subscription_ends_at ? ` até ${formatDate(new Date(profile.subscription_ends_at))}` : ""}. Se
               pagar de novo, o novo período é somado ao atual.
@@ -105,10 +115,10 @@ export default async function AssinaturaPage() {
           )}
 
           {access.kind === "expired" && (
-            <p className="mx-auto mt-5 inline-flex items-center gap-2 rounded-full bg-red-50 px-4 py-2 text-sm text-red-700 ring-1 ring-red-200">
-              <Clock className="h-4 w-4" />
-              {access.reason === "trial" ? "Seu teste grátis encerrou." : "Sua assinatura venceu."} Escolha um plano para
-              reativar.
+            <p className="mx-auto mt-5 w-fit rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
+              <Clock className="mr-2 inline h-4 w-4 -translate-y-px" />
+              {access.reason === "trial" ? "Seu teste grátis encerrou." : "Sua assinatura não está ativa."} Escolha um plano
+              para reativar.
             </p>
           )}
         </section>
@@ -116,6 +126,17 @@ export default async function AssinaturaPage() {
         <div className="mx-auto mt-10 max-w-4xl">
           <PricingPlans userId={user.id} userEmail={user.email ?? ""} supportWhatsapp={getSupportWhatsapp()} />
         </div>
+
+        <PaymentHistory payments={rows} />
+        <CancelPlan
+          refund={offer && { total: offer.total, lastDay: formatDate(new Date(`${offer.lastDay}T12:00:00-03:00`)) }}
+          activeUntil={
+            access.kind === "active" && profile.subscription_ends_at
+              ? formatDate(new Date(profile.subscription_ends_at))
+              : null
+          }
+          supportWhatsapp={getSupportWhatsapp()}
+        />
       </main>
     </div>
   );

@@ -46,9 +46,21 @@ export function onlyDigits(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+/** "18.500,90", "18500.90" e "18500" viram número. */
+export function parseMoney(text: string): number {
+  const clean = text.replace(/[^\d.,]/g, "");
+  if (!/\d/.test(clean)) return NaN;
+  const cents = /^(.*)[.,](\d{1,2})$/.exec(clean);
+  const whole = (cents ? cents[1] : clean).replace(/\D/g, "") || "0";
+  return Number(cents ? `${whole}.${cents[2]}` : whole);
+}
+
 /** Máscara (11) 91234-5678 / (11) 1234-5678 */
 export function formatPhoneBR(value: string): string {
-  const d = onlyDigits(value).slice(0, 11);
+  let d = onlyDigits(value);
+  // Número colado ou preenchido pelo celular: tira o +55 ou o 0 da frente
+  if (d.length > 11 && !value.trim().startsWith("(")) d = d.replace(/^(55|0)(?=\d{10,11}$)/, "");
+  d = d.slice(0, 11);
   if (d.length === 0) return "";
   if (d.length <= 2) return `(${d}`;
   if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;

@@ -43,8 +43,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CircleOff } from "lucide-react";
 import Simulator from "@/components/public/Simulator";
+import { isAIConfigured } from "@/lib/ai";
 import { getPublicProfile } from "@/lib/profiles";
-import { isProfileActive } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +54,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const profile = await getPublicProfile(slug);
   if (!profile) return { title: "Simulador não encontrado" };
-  if (!isProfileActive(profile)) return { title: "Simulador indisponível", robots: { index: false } };
+  if (!profile.is_active) return { title: "Simulador indisponível", robots: { index: false } };
 
   const title = `Simule sua economia com energia solar | ${profile.company_name}`;
   const description = `Descubra em 1 minuto quanto você pode economizar na conta de luz com a ${profile.company_name}.`;
@@ -75,24 +75,23 @@ export default async function PublicSimulatorPage({ params }: PageProps) {
   if (!profile) notFound();
 
   // Teste grátis ou assinatura vencidos: tela neutra, sem simulador
-  if (!isProfileActive(profile)) {
+  if (!profile.is_active) {
     return (
       <main className="grid min-h-screen place-items-center bg-slate-50 px-6">
         <div className="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200">
-          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-slate-400">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-slate-500">
             <CircleOff className="h-7 w-7" />
           </span>
           <h1 className="mt-5 text-xl font-bold text-slate-900">Simulador temporariamente indisponível</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
             Este simulador está temporariamente indisponível. Entre em contato diretamente com a empresa.
           </p>
-          <p className="mt-6 text-xs text-slate-400">{profile.company_name}</p>
+          <p className="mt-6 text-xs text-slate-500">{profile.company_name}</p>
         </div>
       </main>
     );
   }
 
-  // As regras/FAQ são material interno da IA: ficam só no servidor
-  // (rotas /api/ai/*) e nunca são enviadas ao navegador do cliente.
-  return <Simulator profile={{ ...profile, faq_rules: "" }} />;
+  // O perfil público já vem sem as regras internas e sem dados de assinatura.
+  return <Simulator profile={profile} aiEnabled={isAIConfigured()} />;
 }

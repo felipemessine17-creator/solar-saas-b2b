@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseConfigured } from "./env";
+import { getSupabaseEnv, isSupabaseConfigured } from "./env";
 
 /**
  * Renova a sessão do Supabase a cada request e protege /dashboard.
@@ -10,11 +10,12 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
+  const { url, anonKey } = getSupabaseEnv();
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    url,
+    anonKey,
     {
       cookies: {
         getAll() {
@@ -39,10 +40,10 @@ export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
 
   const redirectTo = (pathname: string) => {
-    const url = request.nextUrl.clone();
-    url.pathname = pathname;
-    url.search = "";
-    const response = NextResponse.redirect(url);
+    const target = request.nextUrl.clone();
+    target.pathname = pathname;
+    target.search = "";
+    const response = NextResponse.redirect(target);
     supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
     return response;
   };

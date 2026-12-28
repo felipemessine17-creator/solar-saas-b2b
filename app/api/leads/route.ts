@@ -40,14 +40,18 @@
  *   - No fim, pare o servidor (Ctrl+C no terminal) e rode: npm run dev
  * ========================================================================== */
 
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { fetchPublicProfile } from "@/lib/profiles";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
 import { calculateSimulation, paramsFromProfile } from "@/lib/solar";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createPublicClient } from "@/lib/supabase/public";
+import { notifyLead } from "@/lib/notify";
+import { saveLead } from "@/lib/save-lead";
+import { withCitySun } from "@/lib/sun";
 import { cleanText, parseSimulationPayload } from "@/lib/validation";
+import { isValidName, isValidPhoneBR } from "@/lib/contact";
 import { onlyDigits } from "@/lib/format";
-import { isProfileActive } from "@/lib/subscription";
 
 export const runtime = "nodejs";
 
@@ -72,11 +76,25 @@ export async function POST(request: Request) {
 
   const slug = cleanText(body.slug, 60);
   const name = cleanText(body.name, 120);
-  const whatsapp = onlyDigits(typeof body.whatsapp === "string" ? body.whatsapp : "");
+  let whatsapp = onlyDigits(typeof body.whatsapp === "string" ? body.whatsapp : "");
+  if (whatsapp.length >= 12 && whatsapp.startsWith("55")) whatsapp = whatsapp.slice(2);
   const simulation = parseSimulationPayload(body);
 
-  if (!slug || name.length < 2 || whatsapp.length < 10 || whatsapp.length > 13 || !simulation) {
+  if (!slug || !simulation) {
     return NextResponse.json({ ok: false, error: "Dados inválidos." }, { status: 400 });
+  }
+  // "field" diz à tela qual campo o cliente precisa corrigir
+  if (!simulation.city) {
+    return NextResponse.json(
+      { ok: false, field: "city", error: "Não encontramos essa cidade. Escolha uma da lista." },
+      { status: 400 }
+    );
+  }
+  if (!isValidName(name)) {
+    return NextResponse.json({ ok: false, field: "name", error: "Confira o seu nome." }, { status: 400 });
+  }
+  if (!isValidPhoneBR(whatsapp)) {
+    return NextResponse.json({ ok: false, field: "phone", error: "Confira o número do WhatsApp com DDD." }, { status: 400 });
   }
 
   const profile = await fetchPublicProfile(slug);
@@ -85,15 +103,15 @@ export async function POST(request: Request) {
   }
 
   // Conta com teste/assinatura vencida: simulador indisponível
-  if (!isProfileActive(profile)) {
+  if (!profile.is_active) {
     return NextResponse.json({ ok: false, error: "Simulador indisponível." }, { status: 403 });
   }
 
   // Recalcula no servidor: o CRM guarda números confiáveis, não os do navegador
-  const result = calculateSimulation(simulation, paramsFromProfile(profile));
+  const local = await withCitySun(profile, simulation.state, simulation.city);
+  const result = calculateSimulation(simulation, paramsFromProfile(local));
 
-  const supabase = createPublicClient();
-  const { error } = await supabase.from("leads").insert({
+  const lead = {
     profile_id: profile.id,
     name,
     whatsapp,
@@ -108,12 +126,29 @@ export async function POST(request: Request) {
     estimated_price: Math.round(result.estimatedPrice * 100) / 100,
     installments: result.installments,
     installment_value: Math.round(result.installmentValue * 100) / 100,
-  });
+  };
+
+  // Grava pelo servidor (service role). Se a chave faltar ou estiver errada, tenta
+  // o acesso público, que só funciona até o supabase/security.sql ser rodado.
+  const admin = createAdminClient();
+  const saved = admin ? await saveLead(admin, lead, true) : null;
+  // O aviso sai depois da resposta: o cliente não espera por ele
+  if (saved?.data && saved.event) {
+    const { data, event } = saved;
+    after(() => notifyLead(data, event));
+  }
+  let error = saved?.error ?? null;
+  if (error) console.error("[api/leads] confira SUPABASE_SERVICE_ROLE_KEY:", error.message);
+  if (!admin || error) {
+    error = (await createPublicClient().from("leads").insert(lead)).error;
+  }
 
   if (error) {
     console.error("[api/leads] erro ao salvar lead:", error.message);
     return NextResponse.json({ ok: false, error: "Não foi possível salvar agora." }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true });
+  // A tela usa a mesma geração do cadastro, para os números serem iguais
+  const fromSun = local !== profile;
+  return NextResponse.json({ ok: true, generation: fromSun ? Number(local.generation_kwh_per_kwp) : null });
 }

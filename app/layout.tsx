@@ -5,9 +5,9 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "SolarSim — Simulador e CRM para Integradores Solares",
+  title: "Helivo — Simulador e clientes para quem vende energia solar",
   description:
-    "Link de simulação de energia solar com captura de leads, CRM, assistente com IA e proposta em PDF.",
+    "Seu cliente simula a economia, você sabe quem chamar a cada dia e envia a proposta pelo celular.",
 };
 
 export const viewport: Viewport = {

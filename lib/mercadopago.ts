@@ -86,8 +86,8 @@ export async function createCheckoutPreference(input: CreatePreferenceInput): Pr
   const body: Record<string, unknown> = {
     items: [
       {
-        id: `solarsim-${plan.id}`,
-        title: `SolarSim — ${plan.name}`,
+        id: `helivo-${plan.id}`,
+        title: `Helivo — ${plan.name}`,
         description: plan.description,
         quantity: 1,
         currency_id: "BRL",
@@ -101,7 +101,7 @@ export async function createCheckoutPreference(input: CreatePreferenceInput): Pr
       pending: `${site}/dashboard?pagamento=pendente`,
       failure: `${site}/dashboard?pagamento=falhou`,
     },
-    statement_descriptor: "SOLARSIM",
+    statement_descriptor: "HELIVO",
     payment_methods: { installments: plan.id === "anual" ? 12 : 1 },
   };
 
@@ -152,6 +152,30 @@ export async function getPayment(paymentId: string): Promise<MercadoPagoPayment 
   return (await res.json()) as MercadoPagoPayment;
 }
 
+/** done: devolvido. pending: o Mercado Pago ainda está processando. failed: recusado. */
+export type RefundStatus = "done" | "pending" | "failed";
+
+/** Devolve o valor inteiro do pagamento. Repetir a chamada não devolve duas vezes. */
+export async function refundPayment(paymentId: string): Promise<RefundStatus> {
+  const res = await fetch(`${MP_API}/v1/payments/${encodeURIComponent(paymentId)}/refunds`, {
+    method: "POST",
+    headers: {
+      ...authHeaders(),
+      "X-Idempotency-Key": `helivo-devolucao-${paymentId}`,
+      // Sem isto, a devolução de Pix em andamento responde como erro
+      "X-Render-In-Process-Refunds": "true",
+    },
+    body: "{}",
+    cache: "no-store",
+  });
+  const data = (await res.json().catch(() => ({}))) as { status?: string; message?: string; error?: string };
+  if (res.ok && data.status === "approved") return "done";
+  if (res.ok && data.status === "in_process") return "pending";
+  // Causa comum: falta de saldo na conta do Mercado Pago
+  console.error(`[mercadopago] devolução ${paymentId}: HTTP ${res.status}`, data.error ?? data.status, data.message);
+  return "failed";
+}
+
 /**
  * Valida a assinatura do webhook (header x-signature), se você configurou
  * MERCADOPAGO_WEBHOOK_SECRET. Sem o segredo, retorna true — continua seguro
@@ -200,7 +224,7 @@ export function getSiteUrl(request: Request): string {
   return new URL(request.url).origin;
 }
 
-/** WhatsApp do suporte do SolarSim para ativação manual. */
+/** WhatsApp do suporte do Helivo para ativação manual. */
 export function getSupportWhatsapp(): string {
   let digits = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || "").replace(/\D/g, "").replace(/^0+/, "");
   if (digits.length === 10 || digits.length === 11) digits = `55${digits}`; // adiciona o código do Brasil

@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff, LoaderCircle, Sun } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { TRIAL_DAYS } from "@/lib/subscription";
 
-type Mode = "entrar" | "cadastro";
+type Mode = "entrar" | "cadastro" | "recuperar";
 
 function translateError(message: string): string {
   const m = message.toLowerCase();
@@ -35,9 +36,10 @@ export default function LoginPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("modo") === "cadastro") setMode("cadastro");
+    const wanted = params.get("modo");
+    if (wanted === "cadastro" || wanted === "recuperar") setMode(wanted);
     if (params.get("erro") === "confirmacao") {
-      setError("O link de confirmação é inválido ou expirou. Tente entrar ou cadastre-se novamente.");
+      setError("Este link venceu ou foi aberto em outro navegador. Peça um novo e abra no mesmo aparelho.");
     }
   }, []);
 
@@ -48,6 +50,18 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
+      if (mode === "recuperar") {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        });
+        if (resetError) throw resetError;
+        // Não diz se o e-mail existe: isso revelaria quem é cliente
+        setInfo(
+          "Se este e-mail tiver conta, o link chega em alguns minutos. Abra neste mesmo aparelho e olhe também o spam.",
+        );
+        return;
+      }
+
       if (mode === "entrar") {
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
@@ -101,35 +115,35 @@ export default function LoginPage() {
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-400 text-slate-900">
             <Sun className="h-5 w-5" />
           </span>
-          SolarSim
+          Helivo
         </Link>
         <div>
-          <h2 className="text-4xl font-bold leading-tight">
-            Seu simulador solar com a sua marca, captando leads 24h.
-          </h2>
+          <h2 className="text-4xl font-bold leading-tight">Saiba quem chamar antes de o cliente esfriar.</h2>
           <p className="mt-4 max-w-md text-slate-300">
-            Configure seus preços uma vez, compartilhe seu link e acompanhe cada cliente no CRM.
+            Configure seus preços uma vez, compartilhe seu link e saiba quem chamar a cada dia.
           </p>
         </div>
-        <p className="text-sm text-slate-400">© {new Date().getFullYear()} SolarSim</p>
+        <p className="text-sm text-slate-400">© {new Date().getFullYear()} Helivo</p>
       </section>
 
       <section className="flex items-center justify-center px-5 py-10">
-        <div className="w-full max-w-md">
+        <div key={mode} className="screen-in w-full max-w-md">
           <Link href="/" className="mb-8 flex items-center gap-2 font-semibold lg:hidden">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-400 text-slate-900">
               <Sun className="h-5 w-5" />
             </span>
-            SolarSim
+            Helivo
           </Link>
 
           <h1 className="text-2xl font-bold text-slate-900">
-            {mode === "entrar" ? "Entrar no painel" : "Criar sua conta"}
+            {mode === "entrar" ? "Entrar no painel" : mode === "cadastro" ? "Criar sua conta" : "Recuperar senha"}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {mode === "entrar"
-              ? "Acesse seu CRM e as configurações da sua empresa."
-              : "Leva menos de 1 minuto. Seu link público é criado automaticamente."}
+              ? "Veja quem chamar hoje."
+              : mode === "cadastro"
+                ? `Teste grátis por ${TRIAL_DAYS} dias, sem cartão. Seu link público é criado automaticamente.`
+                : "Digite o seu e-mail para receber o link e criar uma nova senha."}
           </p>
 
           <div className="mt-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-medium">
@@ -143,7 +157,7 @@ export default function LoginPage() {
                   setInfo(null);
                 }}
                 className={`rounded-lg py-2 transition ${
-                  mode === m ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                  mode === m ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 {m === "entrar" ? "Entrar" : "Criar conta"}
@@ -157,6 +171,8 @@ export default function LoginPage() {
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">Nome da empresa</label>
                   <input
+                    aria-label="Nome da empresa"
+                    maxLength={80}
                     className={inputClass}
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
@@ -165,8 +181,10 @@ export default function LoginPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-slate-700">Seu nome (consultor)</label>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">Seu nome</label>
                   <input
+                    aria-label="Seu nome"
+                    maxLength={60}
                     className={inputClass}
                     value={consultantName}
                     onChange={(e) => setConsultantName(e.target.value)}
@@ -179,6 +197,7 @@ export default function LoginPage() {
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">E-mail</label>
               <input
+                aria-label="E-mail"
                 className={inputClass}
                 type="email"
                 autoComplete="email"
@@ -189,29 +208,45 @@ export default function LoginPage() {
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Senha</label>
-              <div className="relative">
-                <input
-                  className={`${inputClass} pr-12`}
-                  type={showPassword ? "text" : "password"}
-                  autoComplete={mode === "entrar" ? "current-password" : "new-password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo de 6 caracteres"
-                  minLength={6}
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 right-0 grid w-12 place-items-center text-slate-400 hover:text-slate-600"
-                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                >
-                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                </button>
+            {mode !== "recuperar" && (
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Senha</label>
+                <div className="relative">
+                  <input
+                    aria-label="Senha"
+                    className={`${inputClass} pr-12`}
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={mode === "entrar" ? "current-password" : "new-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === "entrar" ? "Sua senha" : "Mínimo de 6 caracteres"}
+                    minLength={6}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute inset-y-0 right-0 grid w-12 place-items-center text-slate-400 hover:text-slate-600"
+                    aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                  >
+                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  </button>
+                </div>
+                {mode === "entrar" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("recuperar");
+                      setError(null);
+                      setInfo(null);
+                    }}
+                    className="mt-1 min-h-11 text-sm font-semibold text-slate-700 underline underline-offset-2 hover:text-slate-900"
+                  >
+                    Esqueci minha senha
+                  </button>
+                )}
               </div>
-            </div>
+            )}
 
             {error && (
               <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>
@@ -228,8 +263,21 @@ export default function LoginPage() {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
             >
               {loading && <LoaderCircle className="h-5 w-5 animate-spin" />}
-              {mode === "entrar" ? "Entrar" : "Criar conta e acessar"}
+              {mode === "entrar" ? "Entrar" : mode === "cadastro" ? "Criar conta e acessar" : "Enviar link"}
             </button>
+            {mode === "cadastro" && (
+              <p className="text-center text-sm leading-relaxed text-slate-600">
+                Ao criar a conta, você concorda com os{" "}
+                <Link href="/termos" target="_blank" className="font-medium underline underline-offset-2">
+                  termos de uso
+                </Link>{" "}
+                e a{" "}
+                <Link href="/privacidade" target="_blank" className="font-medium underline underline-offset-2">
+                  política de privacidade
+                </Link>
+                .
+              </p>
+            )}
           </form>
         </div>
       </section>

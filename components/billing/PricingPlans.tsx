@@ -43,6 +43,7 @@
 import { useState } from "react";
 import { Check, LoaderCircle, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { formatBRL } from "@/lib/format";
+import { REFUND_DAYS } from "@/lib/refund";
 import { ANNUAL_SAVINGS, PLAN_FEATURES, PLANS, type PlanType } from "@/lib/subscription";
 
 interface Props {
@@ -87,10 +88,13 @@ export default function PricingPlans({ userId, userEmail, supportWhatsapp }: Pro
           data.whatsappUrl ||
           (supportWhatsapp
             ? `https://wa.me/${supportWhatsapp}?text=${encodeURIComponent(
-                `Olá! Quero assinar o SolarSim — ${PLANS[plan].name}. Meu e-mail: ${userEmail ?? ""}`
+                `Olá! Quero assinar o Helivo — ${PLANS[plan].name}. Meu e-mail: ${userEmail ?? ""}`,
               )}`
             : null);
-        setNotice({ message: data.message ?? "Fale com a gente para ativar sua assinatura.", whatsappUrl: fallbackUrl });
+        setNotice({
+          message: data.message ?? "Fale com a gente para ativar sua assinatura.",
+          whatsappUrl: fallbackUrl,
+        });
         setLoadingPlan(null);
         return;
       }
@@ -113,8 +117,8 @@ export default function PricingPlans({ userId, userEmail, supportWhatsapp }: Pro
         {plans.map(({ plan, highlight }) => (
           <div
             key={plan.id}
-            className={`relative flex flex-col rounded-3xl bg-white p-6 shadow-sm sm:p-7 ${
-              highlight ? "ring-2 ring-amber-400 shadow-amber-100" : "ring-1 ring-slate-200"
+            className={`lift relative flex flex-col rounded-3xl bg-white p-6 shadow-sm sm:p-7 ${
+              highlight ? "outline-2 outline-amber-400" : "outline-1 outline-slate-200"
             }`}
           >
             {highlight && (
@@ -134,28 +138,17 @@ export default function PricingPlans({ userId, userEmail, supportWhatsapp }: Pro
             {plan.id === "anual" ? (
               <p className="mt-1 text-sm">
                 <span className="font-semibold text-slate-800">Equivale a {formatBRL(plan.monthlyEquivalent)}/mês</span>
-                <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                <span className="mt-1 block w-fit rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                   Economize {formatBRL(ANNUAL_SAVINGS)}
                 </span>
               </p>
             ) : (
-              <p className="mt-1 text-sm text-slate-500">Cobrança a cada 30 dias</p>
+              <p className="mt-1 text-sm text-slate-500">Vale por 30 dias</p>
             )}
 
-            <ul className="mt-6 flex-1 space-y-2.5 text-sm text-slate-700">
-              {PLAN_FEATURES.map((feature) => (
-                <li key={feature} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  {feature}
-                </li>
-              ))}
-              {plan.id === "anual" && (
-                <li className="flex items-start gap-2 font-medium text-slate-900">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  Parcele em até 12x no cartão
-                </li>
-              )}
-            </ul>
+            <p className="mt-3 flex-1 text-sm text-slate-600">
+              {plan.id === "anual" ? "Parcele em até 12x no cartão." : "Sem fidelidade. Pare quando quiser."}
+            </p>
 
             <button
               type="button"
@@ -168,15 +161,26 @@ export default function PricingPlans({ userId, userEmail, supportWhatsapp }: Pro
               }`}
             >
               {loadingPlan === plan.id && <LoaderCircle className="h-5 w-5 animate-spin" />}
-              {loadingPlan === plan.id ? "Abrindo pagamento..." : `Assinar ${plan.id === "anual" ? "plano anual" : "plano mensal"}`}
+              {loadingPlan === plan.id
+                ? "Abrindo pagamento..."
+                : `Assinar ${plan.id === "anual" ? "plano anual" : "plano mensal"}`}
             </button>
           </div>
         ))}
       </div>
 
-      {error && (
-        <p className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>
-      )}
+      <section className="mt-6 rounded-3xl bg-white p-6 ring-1 ring-slate-200">
+        <h3 className="font-bold text-slate-900">Os dois planos têm tudo</h3>
+        <ul className="mt-3 grid gap-2.5 text-sm text-slate-700 sm:grid-cols-2">
+          {PLAN_FEATURES.map((feature) => (
+            <li key={feature} className="flex items-start gap-2">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> {feature}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {error && <p className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>}
 
       {notice && (
         <div className="mt-5 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
@@ -186,18 +190,21 @@ export default function PricingPlans({ userId, userEmail, supportWhatsapp }: Pro
               href={notice.whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 font-semibold text-white hover:bg-emerald-600"
+              className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 font-semibold text-white hover:bg-emerald-800"
             >
               <MessageCircle className="h-4 w-4" /> Ativar pelo WhatsApp
             </a>
           ) : (
-            <p className="mt-2 text-xs text-amber-800">Entre em contato com o suporte do SolarSim para ativar sua conta.</p>
+            <p className="mt-2 text-xs text-amber-800">
+              Entre em contato com o suporte do Helivo para ativar sua conta.
+            </p>
           )}
         </div>
       )}
 
-      <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-slate-500">
-        <ShieldCheck className="h-4 w-4" /> Pagamento seguro pelo Mercado Pago · Pix, cartão ou boleto · Sem fidelidade
+      <p className="mt-6 text-center text-sm text-slate-600">
+        <ShieldCheck className="mr-1 inline h-4 w-4 -translate-y-px" /> Pagamento pelo Mercado Pago, com Pix, cartão ou
+        boleto. Nada é cobrado sozinho. Se não gostar, cancele em até {REFUND_DAYS} dias e receba tudo de volta.
       </p>
     </div>
   );
