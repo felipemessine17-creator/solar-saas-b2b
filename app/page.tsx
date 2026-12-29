@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, Check, ChevronDown, MessageCircle } from "lucide-react";
+import { ArrowRight, Check, MessageCircle } from "lucide-react";
 import Logo from "@/components/Logo";
+import Faq from "@/components/Faq";
 import SiteFooter from "@/components/SiteFooter";
 import { formatBRL } from "@/lib/format";
 import { PLAN_FEATURES, PLANS, TRIAL_DAYS } from "@/lib/subscription";
@@ -51,12 +52,20 @@ export default function HomePage() {
     <div className="bg-white text-slate-900">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
         <Logo />
-        <Link
-          href="/login"
-          className="inline-flex min-h-11 items-center rounded-xl px-4 font-semibold text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50"
-        >
-          Entrar
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/login?modo=cadastro"
+            className="hidden min-h-11 items-center rounded-xl bg-amber-400 px-4 font-semibold text-slate-900 transition-colors hover:bg-amber-300 md:inline-flex"
+          >
+            Criar conta
+          </Link>
+          <Link
+            href="/login"
+            className="inline-flex min-h-11 items-center rounded-xl px-4 font-semibold text-slate-800 ring-1 ring-slate-300 transition-colors hover:bg-slate-50"
+          >
+            Entrar
+          </Link>
+        </div>
       </header>
 
       <main>
@@ -102,12 +111,13 @@ export default function HomePage() {
             </p>
           </div>
           <div className="lift rounded-3xl bg-white p-6 outline-1 outline-slate-200 sm:p-8">
-            <p className="flex items-end gap-1.5">
-              <span className="text-5xl font-extrabold tracking-tight">{formatBRL(PLANS.mensal.price)}</span>
+            <p className="text-sm font-semibold text-emerald-700">Plano anual</p>
+            <p className="mt-1 flex items-end gap-1.5">
+              <span className="text-5xl font-extrabold tracking-tight">{formatBRL(PLANS.anual.monthlyEquivalent)}</span>
               <span className="pb-1.5 text-slate-600">por mês</span>
             </p>
             <p className="mt-2 text-slate-600">
-              Ou {formatBRL(PLANS.anual.price)} por ano, que dá {formatBRL(PLANS.anual.monthlyEquivalent)} por mês.
+              {formatBRL(PLANS.anual.price)} por ano, em até 12x no cartão. No mês a mês, {formatBRL(PLANS.mensal.price)}.
             </p>
             <ul className="mt-6 grid gap-3 text-slate-700">
               {PLAN_FEATURES.map((f) => (
@@ -125,17 +135,7 @@ export default function HomePage() {
         <section className="bg-slate-50 py-16 sm:py-20">
           <div className="mx-auto max-w-3xl px-5">
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Perguntas comuns</h2>
-            <div className="mt-8 divide-y divide-slate-200 border-y border-slate-200">
-              {QUESTIONS.map(({ q, a }) => (
-                <details key={q} className="group">
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-lg font-semibold [&::-webkit-details-marker]:hidden">
-                    {q}
-                    <ChevronDown className="h-5 w-5 shrink-0 text-slate-500 transition group-open:rotate-180" />
-                  </summary>
-                  <p className="pb-5 leading-relaxed text-slate-600">{a}</p>
-                </details>
-              ))}
-            </div>
+            <Faq items={QUESTIONS} />
           </div>
         </section>
       </main>

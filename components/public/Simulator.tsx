@@ -30,6 +30,7 @@ import {
   PROPERTY_TYPES,
   ROOF_TYPES,
   UFS,
+  displayInstallments,
   type PropertyType,
   type RoofType,
 } from "@/lib/solar";
@@ -620,9 +621,9 @@ export default function Simulator({ profile, aiEnabled }: { profile: PublicProfi
                 />
                 <ResultCard
                   icon={CreditCard}
-                  label="Parcela estimada"
+                  label="Parcela a partir de"
                   value={formatBRL(result.installmentValue)}
-                  sub={`em ${result.installments}x`}
+                  sub={`em ${result.installments}x no cartão`}
                   brand={brand}
                 />
                 <ResultCard
@@ -633,6 +634,23 @@ export default function Simulator({ profile, aiEnabled }: { profile: PublicProfi
                   brand={brand}
                 />
               </div>
+
+              {result.installmentOptions.length > 1 && (
+                <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-100">
+                  <p className="text-sm font-semibold text-slate-700">Escolha o prazo do financiamento</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {displayInstallments(result.installmentOptions).map((o) => (
+                      <div key={o.months} className="rounded-xl bg-slate-50 px-3 py-2 text-center">
+                        <p className="text-xs text-slate-500">{o.months}x</p>
+                        <p className="text-sm font-bold text-slate-900">{formatBRL(o.value)}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Parcelas estimadas no cartão ou financiamento. Fale com a {profile.company_name} para as condições.
+                  </p>
+                </div>
+              )}
 
               <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-100">
                 <TreePine className="h-8 w-8 shrink-0 text-emerald-600" />

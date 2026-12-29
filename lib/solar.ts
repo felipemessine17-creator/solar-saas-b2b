@@ -130,6 +130,12 @@ export interface YearProjection {
   minimumApplied: boolean;
 }
 
+/** Uma opção de parcela (prazo em meses e valor mensal). */
+export interface Installment {
+  months: number;
+  value: number;
+}
+
 export interface SimulationResult {
   monthlyKwh: number;
   systemKwp: number;
@@ -144,6 +150,8 @@ export interface SimulationResult {
   estimatedPrice: number;
   installments: number;
   installmentValue: number;
+  /** Parcelas em vários prazos, do menor para o maior, até o máximo configurado. */
+  installmentOptions: Installment[];
   /** Total pago se financiar tudo no prazo máximo. */
   financedTotal: number;
   /** Retorno pagando à vista. */
@@ -174,6 +182,29 @@ export function pmt(presentValue: number, ratePercent: number, periods: number):
   if (periods <= 0) return presentValue;
   if (i <= 0) return presentValue / periods;
   return (presentValue * i) / (1 - Math.pow(1 + i, -periods));
+}
+
+/** Prazos oferecidos ao cliente; são filtrados pelo máximo que a empresa configurou. */
+const FINANCING_TERMS: number[] = [12, 24, 36, 48, 60, 72, 84, 96, 108, 120];
+
+/** Parcela pela Tabela Price em cada prazo disponível, do menor para o maior. */
+export function financingOptions(price: number, ratePercent: number, maxInstallments: number): Installment[] {
+  const max = Math.max(1, Math.round(maxInstallments || 1));
+  const months = FINANCING_TERMS.filter((m) => m <= max);
+  if (!months.includes(max)) months.push(max);
+  return Array.from(new Set(months))
+    .sort((a, b) => a - b)
+    .map((m) => ({ months: m, value: pmt(price, ratePercent, m) }));
+}
+
+/** Escolhe até 4 prazos bem espaçados para exibir, sem poluir a tela. */
+export function displayInstallments(options: Installment[]): Installment[] {
+  let list = options;
+  if (list.length > 4) list = list.filter((o) => o.months >= 24);
+  if (list.length <= 4) return list;
+  const last = list.length - 1;
+  const picks = [0, Math.round(last / 3), Math.round((2 * last) / 3), last];
+  return Array.from(new Set(picks)).map((i) => list[i]);
 }
 
 export function getTemperature(billValue: number): LeadTemperature {
@@ -261,6 +292,7 @@ export function calculateSimulation(input: SimulationInput, params: SolarParams)
 
   const installments = Math.max(1, Math.round(params.maxInstallments || 1));
   const installmentValue = pmt(estimatedPrice, params.monthlyInterestRate, installments);
+  const installmentOptions = financingOptions(estimatedPrice, params.monthlyInterestRate, installments);
 
   const profile = PROPERTY_PROFILE[input.propertyType] ?? PROPERTY_PROFILE.Residencial;
   const share = fioBShare(input.state);
@@ -317,6 +349,7 @@ export function calculateSimulation(input: SimulationInput, params: SolarParams)
     estimatedPrice,
     installments,
     installmentValue,
+    installmentOptions,
     financedTotal: installmentValue * installments,
     paybackYears,
     startYear,

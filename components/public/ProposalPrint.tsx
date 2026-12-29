@@ -1,6 +1,6 @@
 import { Sun } from "lucide-react";
 import { formatBRL, formatDate, formatNumber, formatPhoneBR, readableTextColor, safeColor } from "@/lib/format";
-import { ASSUMPTIONS, FIO_B_UNDEFINED_FROM, type SimulationResult } from "@/lib/solar";
+import { ASSUMPTIONS, displayInstallments, FIO_B_UNDEFINED_FROM, type SimulationResult } from "@/lib/solar";
 import type { PublicProfile } from "@/lib/types";
 
 interface Props {
@@ -66,13 +66,19 @@ export default function ProposalPrint({
     ["Tipo de imóvel / telhado", `${propertyType} · ${roofType}`],
   ];
 
+  const altInstallments = displayInstallments(result.installmentOptions).filter(
+    (o) => o.months !== result.installments
+  );
   const finance: [string, string][] = [
     ["Conta de luz atual", `${formatBRL(billValue)}/mês`],
     [`Conta com solar em ${result.startYear}`, `${formatBRL(result.billWithSolar)}/mês`],
     ["Investimento à vista", formatBRL(result.estimatedPrice)],
-    ["Financiamento estimado", `${result.installments}x de ${formatBRL(result.installmentValue)}`],
-    ["Total financiado", formatBRL(result.financedTotal)],
+    ["Financiamento a partir de", `${result.installments}x de ${formatBRL(result.installmentValue)}`],
   ];
+  if (altInstallments.length) {
+    finance.push(["Outros prazos", altInstallments.map((o) => `${o.months}x ${formatBRL(o.value)}`).join(" · ")]);
+  }
+  finance.push(["Total financiado", formatBRL(result.financedTotal)]);
 
   return (
     <div className="hidden bg-white text-slate-900 print:block">
