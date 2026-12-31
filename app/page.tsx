@@ -147,9 +147,21 @@ export default function HomePage() {
 /** Exemplo da tela "Hoje", com nomes inventados. */
 function TodayPreview() {
   return (
-    <figure className="mx-auto w-full max-w-sm">
-      <div className="rounded-[2rem] bg-slate-900 p-2.5 shadow-2xl shadow-slate-900/25">
-        <div className="space-y-3 rounded-[1.5rem] bg-slate-50 p-4">
+    <figure className="mx-auto w-full max-w-[26rem]">
+      <div className="relative mx-auto rounded-[2.75rem] bg-slate-900 p-3 shadow-2xl shadow-slate-900/30 ring-1 ring-slate-800">
+        {/* Botões laterais */}
+        <span aria-hidden className="absolute -left-0.5 top-24 h-12 w-1 rounded-l bg-slate-800" />
+        <span aria-hidden className="absolute -left-0.5 top-40 h-12 w-1 rounded-l bg-slate-800" />
+        <span aria-hidden className="absolute -right-0.5 top-32 h-16 w-1 rounded-r bg-slate-800" />
+        {/* Tela */}
+        <div className="relative space-y-3 overflow-hidden rounded-[2rem] bg-slate-50 px-4 pb-5 pt-10">
+          {/* Ilha / entalhe no topo */}
+          <span
+            aria-hidden
+            className="absolute left-1/2 top-3 z-10 flex h-6 w-24 -translate-x-1/2 items-center justify-end rounded-full bg-slate-900 pr-2"
+          >
+            <span className="h-2 w-2 rounded-full bg-slate-700" />
+          </span>
           <p className="pt-1 text-xl font-bold">3 pessoas para chamar hoje</p>
           <div className="rounded-2xl border-l-4 border-emerald-600 bg-white p-4 ring-1 ring-slate-200">
             <p className="font-bold">Marcos Lima</p>

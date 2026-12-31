@@ -44,7 +44,7 @@ import { useState } from "react";
 import { Check, LoaderCircle, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 import { REFUND_DAYS } from "@/lib/refund";
-import { ANNUAL_SAVINGS, PLAN_FEATURES, PLANS, type PlanType } from "@/lib/subscription";
+import { PLAN_FEATURES, PLANS, type PlanType } from "@/lib/subscription";
 
 interface Props {
   userId: string;
@@ -130,20 +130,29 @@ export default function PricingPlans({ userId, userEmail, supportWhatsapp }: Pro
             <h3 className="text-lg font-bold text-slate-900">{plan.name}</h3>
             <p className="mt-1 text-sm text-slate-500">{plan.description}</p>
 
-            <div className="mt-5 flex items-end gap-1">
-              <span className="text-4xl font-extrabold tracking-tight text-slate-900">{formatBRL(plan.price)}</span>
-              <span className="pb-1 text-sm font-medium text-slate-500">{plan.periodLabel}</span>
-            </div>
-
             {plan.id === "anual" ? (
-              <p className="mt-1 text-sm">
-                <span className="font-semibold text-slate-800">Equivale a {formatBRL(plan.monthlyEquivalent)}/mês</span>
-                <span className="mt-1 block w-fit rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                  Economize {formatBRL(ANNUAL_SAVINGS)}
-                </span>
-              </p>
+              <>
+                <div className="mt-5 flex items-end gap-1">
+                  <span className="text-4xl font-extrabold tracking-tight text-slate-900">
+                    {formatBRL(plan.monthlyEquivalent)}
+                  </span>
+                  <span className="pb-1 text-sm font-medium text-slate-500">por mês</span>
+                </div>
+                <p className="mt-1 text-sm">
+                  <span className="text-slate-600">{formatBRL(plan.price)} por ano</span>
+                  <span className="mt-1 block w-fit rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                    2 meses grátis
+                  </span>
+                </p>
+              </>
             ) : (
-              <p className="mt-1 text-sm text-slate-500">Vale por 30 dias</p>
+              <>
+                <div className="mt-5 flex items-end gap-1">
+                  <span className="text-4xl font-extrabold tracking-tight text-slate-900">{formatBRL(plan.price)}</span>
+                  <span className="pb-1 text-sm font-medium text-slate-500">{plan.periodLabel}</span>
+                </div>
+                <p className="mt-1 text-sm text-slate-500">Vale por 30 dias</p>
+              </>
             )}
 
             <p className="mt-3 flex-1 text-sm text-slate-600">
