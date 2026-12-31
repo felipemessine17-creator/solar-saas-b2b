@@ -94,14 +94,24 @@ export default function LeadsCRM({
   const [search, setSearch] = useState("");
 
   const counts = useMemo(() => {
-    const c = { quente: 0, morno: 0, frio: 0, fechado: 0, pipeline: 0 };
+    const byStatus: Record<LeadStatus, number> = {
+      novo: 0,
+      em_contato: 0,
+      visita_agendada: 0,
+      fechado: 0,
+      perdido: 0,
+    };
+    const c = { quente: 0, morno: 0, frio: 0, fechado: 0, pipeline: 0, byStatus, total: leads.length };
     for (const l of leads) {
       c[l.temperature] += 1;
+      byStatus[l.status] += 1;
       if (l.status === "fechado") c.fechado += 1;
       if (l.status !== "fechado" && l.status !== "perdido") c.pipeline += Number(l.estimated_price ?? 0);
     }
     return c;
   }, [leads]);
+
+  const conversao = counts.total ? Math.round((counts.fechado / counts.total) * 100) : 0;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -161,6 +171,38 @@ export default function LeadsCRM({
               <p className="text-xs text-emerald-700">
                 {counts.fechado === 1 ? "1 venda fechada" : `${counts.fechado} vendas fechadas`}
               </p>
+            </div>
+          </div>
+
+          {/* Funil: etapas com contagem + conversão real */}
+          <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-slate-800">Seu funil</p>
+              <p className="text-xs text-slate-500">
+                Conversão{" "}
+                <span className="font-semibold text-emerald-700">{conversao}%</span>
+                {" · "}
+                {counts.fechado} de {counts.total}
+              </p>
+            </div>
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              {LEAD_STATUSES.map((s) => {
+                const active = statusFilter === s.value;
+                return (
+                  <button
+                    key={s.value}
+                    type="button"
+                    onClick={() => setStatusFilter(active ? "todos" : s.value)}
+                    className={`min-w-[86px] shrink-0 rounded-xl px-3 py-2 text-left ring-1 transition ${STATUS_STYLE[s.value]} ${
+                      active ? "ring-2 ring-slate-900" : "ring-transparent hover:ring-slate-300"
+                    }`}
+                    aria-pressed={active}
+                  >
+                    <p className="text-xs font-medium">{s.label}</p>
+                    <p className="mt-0.5 text-lg font-bold">{counts.byStatus[s.value]}</p>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
