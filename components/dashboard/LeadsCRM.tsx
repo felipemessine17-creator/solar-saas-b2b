@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import {
+  CheckCircle2,
   ChevronDown,
+  Flame,
   Inbox,
   LoaderCircle,
   MapPin,
@@ -11,10 +13,13 @@ import {
   Search,
   Share2,
   Send,
+  Snowflake,
   StickyNote,
+  Thermometer,
   Trash2,
   UserPlus,
   Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { formatBRL, formatDateTime, formatNumber, formatPhoneBR, whatsappLink } from "@/lib/format";
 import {
@@ -30,26 +35,36 @@ import type { Proposal } from "@/lib/proposal";
 import ProposalActions from "./ProposalActions";
 import type { LeadPatch } from "./useLeads";
 
-const TEMP_META: Record<LeadTemperature, { label: string; emoji: string; badge: string; card: string }> = {
+const TEMP_META: Record<LeadTemperature, { label: string; Icon: LucideIcon; badge: string; card: string }> = {
   quente: {
     label: "Quente",
-    emoji: "🔥",
+    Icon: Flame,
     badge: "bg-red-50 text-red-700 ring-red-200",
     card: "border-l-red-500",
   },
   morno: {
     label: "Morno",
-    emoji: "☀️",
+    Icon: Thermometer,
     badge: "bg-amber-50 text-amber-700 ring-amber-200",
     card: "border-l-amber-400",
   },
   frio: {
     label: "Frio",
-    emoji: "❄️",
+    Icon: Snowflake,
     badge: "bg-sky-50 text-sky-700 ring-sky-200",
     card: "border-l-sky-400",
   },
 };
+
+function TempTag({ t }: { t: LeadTemperature }) {
+  const { Icon, label } = TEMP_META[t];
+  return (
+    <span className="flex items-center gap-1">
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </span>
+  );
+}
 
 const STATUS_STYLE: Record<LeadStatus, string> = {
   novo: "bg-slate-100 text-slate-700",
@@ -160,7 +175,7 @@ export default function LeadsCRM({
                 className={`${statCard} ${tempFilter === t ? "ring-2 ring-slate-900" : "hover:ring-slate-300"}`}
               >
                 <p className="text-xs font-medium text-slate-500">
-                  {TEMP_META[t].emoji} {TEMP_META[t].label}
+                  <TempTag t={t} />
                 </p>
                 <p className="mt-1 text-2xl font-bold text-slate-900">{counts[t]}</p>
               </button>
@@ -185,7 +200,7 @@ export default function LeadsCRM({
                 {counts.fechado} de {counts.total}
               </p>
             </div>
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            <div className="mt-3 flex gap-2 overflow-x-auto px-0.5 py-1.5">
               {LEAD_STATUSES.map((s) => {
                 const active = statusFilter === s.value;
                 return (
@@ -193,7 +208,7 @@ export default function LeadsCRM({
                     key={s.value}
                     type="button"
                     onClick={() => setStatusFilter(active ? "todos" : s.value)}
-                    className={`min-w-[86px] shrink-0 rounded-xl px-3 py-2 text-left ring-1 transition ${STATUS_STYLE[s.value]} ${
+                    className={`min-w-[86px] shrink-0 rounded-xl px-3 py-2 text-left ring-1 ring-inset transition ${STATUS_STYLE[s.value]} ${
                       active ? "ring-2 ring-slate-900" : "ring-transparent hover:ring-slate-300"
                     }`}
                     aria-pressed={active}
@@ -226,9 +241,9 @@ export default function LeadsCRM({
                 className="hidden flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none sm:block sm:flex-none"
               >
                 <option value="todos">Quentes, mornos e frios</option>
-                <option value="quente">🔥 Quente (≥ R$ 800)</option>
-                <option value="morno">☀️ Morno (R$ 400–799)</option>
-                <option value="frio">❄️ Frio (&lt; R$ 400)</option>
+                <option value="quente">Quente (≥ R$ 800)</option>
+                <option value="morno">Morno (R$ 400–799)</option>
+                <option value="frio">Frio (&lt; R$ 400)</option>
               </select>
               <select
                 value={statusFilter}
@@ -324,7 +339,7 @@ function LeadCard({ lead, profile, onStatus, onAddNote, onDeleteNote, onDelete, 
   const [savingNote, setSavingNote] = useState(false);
   const temp =
     proposal?.response === "aceita" && lead.status !== "fechado"
-      ? { emoji: "✅", label: "Aceitou", badge: "bg-emerald-50 text-emerald-800 ring-emerald-200", card: "border-l-emerald-600" }
+      ? { Icon: CheckCircle2, label: "Aceitou", badge: "bg-emerald-50 text-emerald-800 ring-emerald-200", card: "border-l-emerald-600" }
       : TEMP_META[lead.temperature];
 
   const firstName = lead.name.split(" ")[0];
@@ -354,8 +369,9 @@ function LeadCard({ lead, profile, onStatus, onAddNote, onDeleteNote, onDelete, 
           <h3 className="truncate font-semibold text-slate-900">{lead.name}</h3>
           <p className="text-sm text-slate-500">{formatPhoneBR(lead.whatsapp.replace(/^55(?=\d{10,11}$)/, ""))}</p>
         </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${temp.badge}`}>
-          {temp.emoji} {temp.label}
+        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${temp.badge}`}>
+          <temp.Icon className="h-3.5 w-3.5" />
+          {temp.label}
         </span>
       </div>
 

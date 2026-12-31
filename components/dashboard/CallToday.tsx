@@ -6,13 +6,17 @@ import {
   Check,
   ChevronDown,
   CircleCheckBig,
+  Flame,
   LoaderCircle,
   MapPin,
   MessageCircle,
   Phone,
   Share2,
+  Snowflake,
+  Thermometer,
   Undo2,
   UserPlus,
+  type LucideIcon,
 } from "lucide-react";
 import {
   addDays,
@@ -33,10 +37,10 @@ import type { Proposal } from "@/lib/proposal";
 import ProposalActions from "./ProposalActions";
 import type { LeadPatch } from "./useLeads";
 
-const TEMP: Record<LeadTemperature, { label: string; badge: string; border: string }> = {
-  quente: { label: "🔥 Quente", badge: "bg-red-50 text-red-700 ring-red-200", border: "border-l-red-500" },
-  morno: { label: "☀️ Morno", badge: "bg-amber-50 text-amber-700 ring-amber-200", border: "border-l-amber-400" },
-  frio: { label: "❄️ Frio", badge: "bg-sky-50 text-sky-700 ring-sky-200", border: "border-l-sky-400" },
+const TEMP: Record<LeadTemperature, { label: string; Icon: LucideIcon; badge: string; border: string }> = {
+  quente: { label: "Quente", Icon: Flame, badge: "bg-red-50 text-red-700 ring-red-200", border: "border-l-red-500" },
+  morno: { label: "Morno", Icon: Thermometer, badge: "bg-amber-50 text-amber-700 ring-amber-200", border: "border-l-amber-400" },
+  frio: { label: "Frio", Icon: Snowflake, badge: "bg-sky-50 text-sky-700 ring-sky-200", border: "border-l-sky-400" },
 };
 
 interface Props {
@@ -226,7 +230,7 @@ function CallCard({
   const [customDay, setCustomDay] = useState("");
   const temp =
     proposal?.response === "aceita"
-      ? { label: "✅ Aceitou", badge: "bg-emerald-50 text-emerald-800 ring-emerald-200", border: "border-l-emerald-600" }
+      ? { label: "Aceitou", Icon: CircleCheckBig, badge: "bg-emerald-50 text-emerald-800 ring-emerald-200", border: "border-l-emerald-600" }
       : TEMP[lead.temperature];
   const toggle = (next: Panel) => setPanel((p) => (p === next ? null : next));
 
@@ -256,7 +260,10 @@ function CallCard({
             <span className="mt-1 block text-sm font-medium text-slate-700">{item.reason}</span>
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${temp.badge}`}>{temp.label}</span>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${temp.badge}`}>
+              <temp.Icon className="h-3.5 w-3.5" />
+              {temp.label}
+            </span>
             <ChevronDown className={`h-5 w-5 text-slate-500 transition ${open ? "rotate-180" : ""}`} />
           </span>
         </button>
